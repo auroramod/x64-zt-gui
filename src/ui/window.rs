@@ -3,7 +3,7 @@ use super::theme::Mode;
 use super::widgets::{Area, Canvas};
 use super::{
     AppEvent, Application, CARET_BLINK, Card, MIN_HEIGHT, MIN_WIDTH, PARTIAL_AFTER, STRIP_FRAME,
-    TOOLTIP_DELAY, canvas, theme,
+    TOOLTIP_DELAY, theme,
 };
 use crate::tree::NodeKind;
 use std::num::NonZeroU32;
@@ -16,9 +16,16 @@ use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme, Window, WindowId};
 
+#[cfg(windows)]
 pub(super) fn window_icon() -> Option<winit::window::Icon> {
-    let image = canvas::pixmap_from_png(include_bytes!("../../assets/h1_icon.png"))?;
-    let image = canvas::resized(&image, 64)?;
+    use winit::platform::windows::IconExtWindows;
+    winit::window::Icon::from_resource(1, None).ok()
+}
+
+#[cfg(not(windows))]
+pub(super) fn window_icon() -> Option<winit::window::Icon> {
+    let image = super::canvas::pixmap_from_png(include_bytes!("../../assets/h1_icon.png"))?;
+    let image = super::canvas::resized(&image, 64)?;
     let mut rgba = image.data().to_vec();
     for pixel in rgba.chunks_exact_mut(4) {
         let alpha = pixel[3] as f32 / 255.0;
