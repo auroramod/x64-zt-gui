@@ -1,0 +1,117 @@
+name: Build
+permissions:
+  contents: write
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - "*"
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            built: target/release/x64-zt-gui.exe
+            asset: x64-zt-gui.exe
+          - os: ubuntu-latest
+            built: target/release/x64-zt-gui
+            asset: x64-zt-gui-ubuntu-x86_64
+          - os: ubuntu-latest
+            container: archlinux:latest
+            built: target/release/x64-zt-gui
+            asset: x64-zt-gui-arch-x86_64
+          - os: macos-latest
+            built: target/release/x64-zt-gui
+            asset: x64-zt-gui-macos-arm64
+
+    steps:
+      - name: Install Arch packages
+        if: matrix.container == 'archlinux:latest'
+        run: pacman -Syu --noconfirm --needed base-devel git
+
+      - name: Check out files
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.asset }}
+
+      - name: Build x64-zt-gui
+        run: cargo build --release --locked
+
+      - name: Test x64-zt-gui
+        run: cargo test --release --locked
+
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+
+      - name: Upload x64-zt-gui
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: build
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Check out files
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: x64-zt-gui
+          merge-multiple: true
+
+      - name: Delete old release/tag
+        run: |
+          gh release delete latest -y || true
+          git push origin :refs/tags/latest || true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create new release
+        run: |
+          cat > notes.md <<'EOF'
+          Download the file for your system:
+
+          - **Windows**: `x64-zt-gui.exe`
+          - **Ubuntu / Debian**: `x64-zt-gui-ubuntu-x86_64`
+          - **Arch**: `x64-zt-gui-arch-x86_64`
+          - **macOS (Apple Silicon)**: `x64-zt-gui-macos-arm64`
+
+          On Linux and macOS, run `chmod +x` on the file before you start it. If Windows shows a blue warning, click **More info** -> **Run anyway**.
+          EOF
+          gh release create latest x64-zt-gui/* \
+            --title "Latest Build" \
+            --notes-file notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

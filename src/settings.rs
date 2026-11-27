@@ -1,0 +1,184 @@
+use crate::game::Game;
+use crate::ui::theme::{self, Accent, Appearance, Mode, TextSize};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+const DARK_THEME: &str = "aurora";
+const LIGHT_THEME: &str = "plain";
+const DEFAULT_ACCENT: &str = "green";
+const DEFAULT_TEXT_SIZE: &str = "normal";
+const DEFAULT_RUN_ARGUMENTS: &str = "+set fs_game mods/";
+const DEFAULT_RUNNER: &str = "wine";
+const DEFAULT_WINDOW: [u32; 2] = [720, 800];
+const DEFAULT_LOG_SPLIT: f32 = 0.42;
+const LOG_SPLIT_RANGE: (f32, f32) = (0.15, 0.8);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+pub enum Threads {
+    #[default]
+    All,
+    Half,
+    Single,
+}
+
+impl Threads {
+    pub const ALL: [Threads; 3] = [Threads::All, Threads::Half, Threads::Single];
+}
+
+impl From<u8> for Threads {
+    fn from(stored: u8) -> Threads {
+        Threads::ALL
+            .get(usize::from(stored))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+impl From<Threads> for u8 {
+    fn from(threads: Threads) -> u8 {
+        threads as u8
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub paths: BTreeMap<String, String>,
+    pub zonetool_path: String,
+    pub theme: String,
+    pub scheme: String,
+    pub accent: String,
+    pub text_size: String,
+    pub animations: bool,
+    pub animation_speed: f32,
+    pub threads: Threads,
+    pub build_cache: bool,
+    pub dds: bool,
+    pub streamed_images: bool,
+    pub cast_files: bool,
+    pub more_memory: bool,
+    pub generate_csv: bool,
+    pub move_to_usermaps: bool,
+    pub rebuild_after_reflections: bool,
+    pub cheats: bool,
+    pub developer: bool,
+    pub run_arguments: String,
+    pub last_tab: String,
+    pub window: [u32; 2],
+    pub log_split: f32,
+    pub log_wrap: bool,
+    pub runner: String,
+    pub asset_listings: BTreeMap<String, String>,
+    pub asset_references: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            paths: Game::ALL
+                .into_iter()
+                .map(|game| (game.name().to_string(), String::new()))
+                .collect(),
+            zonetool_path: String::new(),
+            theme: DARK_THEME.into(),
+            scheme: String::new(),
+            accent: DEFAULT_ACCENT.into(),
+            text_size: DEFAULT_TEXT_SIZE.into(),
+            animations: true,
+            animation_speed: 1.0,
+            threads: Threads::All,
+            build_cache: true,
+            dds: false,
+            streamed_images: false,
+            cast_files: false,
+            more_memory: false,
+            generate_csv: true,
+            move_to_usermaps: true,
+            rebuild_after_reflections: false,
+            cheats: true,
+            developer: true,
+            run_arguments: DEFAULT_RUN_ARGUMENTS.into(),
+            last_tab: Game::H1.name().into(),
+            window: DEFAULT_WINDOW,
+            log_split: DEFAULT_LOG_SPLIT,
+            log_wrap: true,
+            runner: DEFAULT_RUNNER.into(),
+            asset_listings: BTreeMap::new(),
+            asset_references: false,
+        }
+    }
+}
+
+impl Settings {
+    pub fn from_json(text: &str) -> Settings {
+        let mut settings: Settings = serde_json::from_str(text).unwrap_or_default();
+        for game in Game::ALL {
+            settings.paths.entry(game.name().to_string()).or_default();
+        }
+        settings.log_split = settings
+            .log_split
+            .clamp(LOG_SPLIT_RANGE.0, LOG_SPLIT_RANGE.1);
+        settings
+    }
+
+    pub fn path(&self, game: Game) -> &str {
+        self.paths.get(game.name()).map_or("", String::as_str)
+    }
+
+    pub fn set_path(&mut self, game: Game, path: String) {
+        self.paths.insert(game.name().to_string(), path);
+    }
+
+    pub fn game_folder(&self, game: Game) -> Option<PathBuf> {
+        let path = Path::new(self.path(game).trim());
+        (!path.as_os_str().is_empty() && path.is_dir()).then(|| path.to_path_buf())
+    }
+
+    pub fn asset_listing(&self, game: Game) -> Option<&str> {
+        self.asset_listings
+            .get(game.name())
+            .map(|path| path.trim())
+            .filter(|path| !path.is_empty())
+    }
+
+    pub fn mode(&self) -> Mode {
+        Mode::from_name(&self.scheme).unwrap_or(if self.theme == LIGHT_THEME {
+            Mode::Light
+        } else {
+            Mode::Dark
+        })
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.scheme = mode.name().into();
+        self.theme = if mode == Mode::Light {
+            LIGHT_THEME.into()
+        } else {
+            DARK_THEME.into()
+        };
+    }
+
+    pub fn text_size(&self) -> TextSize {
+        TextSize::from_name(&self.text_size)
+    }
+
+    pub fn animation_speed(&self) -> f32 {
+        self.animation_speed
+            .clamp(theme::SPEED_MIN, theme::SPEED_MAX)
+    }
+
+    pub fn appearance(&self) -> Appearance {
+        Appearance {
+            mode: self.mode(),
+            accent: Accent::from_name(&self.accent),
+            text_scale: self.text_size().scale(),
+            motion: if self.animations {
+                self.animation_speed()
+            } else {
+                0.0
+            },
+        }
+    }
+}

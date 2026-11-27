@@ -1,0 +1,99 @@
+use std::path::{Path, PathBuf};
+
+pub const SOURCE_FOLDER: &str = "zone_source";
+pub const ZONE_FOLDER: &str = "zone";
+pub const DUMP_FOLDER: &str = "dump";
+pub const EXPORT_FOLDER: &str = "zonetool";
+pub const USERMAP_FOLDER: &str = "usermaps";
+pub const ASSET_LIST_FOLDER: &str = "assetlist";
+pub const BUILD_CACHE_MARKER: &str = ".zonetool_cache";
+
+pub const FASTFILE_EXTENSION: &str = "ff";
+pub const PAK_EXTENSION: &str = "pak";
+pub const CSV_EXTENSION: &str = "csv";
+
+pub const LANGUAGE_FOLDERS: [&str; 8] = [
+    "english", "french", "german", "spanish", "japanese", "russian", "italian", "dlc",
+];
+
+const LOAD_SUFFIX: &str = "_load";
+const MULTIPLAYER_PREFIX: &str = "mp_";
+const TRANSIENT_SUFFIX: &str = "_tr";
+const WEAPON_MODEL_PREFIXES: [&str; 2] = ["mp_wm_", "mp_vm_"];
+const WEAPON_MODEL_DUMP: &str = "weapon_models";
+const TRANSIENT_DUMP: &str = "transient_assets";
+
+pub fn fastfile(zone: &str) -> String {
+    format!("{zone}.{FASTFILE_EXTENSION}")
+}
+
+pub fn pak(zone: &str) -> String {
+    format!("{zone}.{PAK_EXTENSION}")
+}
+
+pub fn csv(zone: &str) -> String {
+    format!("{zone}.{CSV_EXTENSION}")
+}
+
+pub fn load_zone(map: &str) -> String {
+    format!("{map}{LOAD_SUFFIX}")
+}
+
+pub fn is_load_zone(zone: &str) -> bool {
+    zone.ends_with(LOAD_SUFFIX)
+}
+
+pub fn is_multiplayer(zone: &str) -> bool {
+    zone.starts_with(MULTIPLAYER_PREFIX)
+}
+
+pub fn usermap_name(zone: &str) -> &str {
+    zone.strip_suffix(LOAD_SUFFIX).unwrap_or(zone)
+}
+
+pub fn dump_folder_name(zone: &str) -> &str {
+    if WEAPON_MODEL_PREFIXES
+        .iter()
+        .any(|prefix| zone.starts_with(prefix))
+    {
+        WEAPON_MODEL_DUMP
+    } else if zone.ends_with(TRANSIENT_SUFFIX) {
+        TRANSIENT_DUMP
+    } else {
+        zone
+    }
+}
+
+pub fn name_of(path: &Path) -> String {
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub fn source_csv(root: &Path, zone: &str) -> PathBuf {
+    root.join(SOURCE_FOLDER).join(csv(zone))
+}
+
+pub fn dump_of(root: &Path, zone: &str) -> PathBuf {
+    root.join(DUMP_FOLDER).join(dump_folder_name(zone))
+}
+
+pub fn export_of(root: &Path, zone: &str) -> PathBuf {
+    root.join(EXPORT_FOLDER).join(zone)
+}
+
+pub fn has_map_entities(root: &Path, zone: &str) -> bool {
+    let maps = export_of(root, zone).join("maps");
+    let entities = format!("{zone}.d3dbsp.ents");
+    maps.join(&entities).exists() || maps.join("mp").join(&entities).exists()
+}
+
+pub fn is_built(root: &Path, zone: &str) -> bool {
+    let file = fastfile(zone);
+    let zones = root.join(ZONE_FOLDER);
+    zones.join(&file).exists()
+        || LANGUAGE_FOLDERS
+            .iter()
+            .any(|language| zones.join(language).join(&file).exists())
+        || root.join(USERMAP_FOLDER).join(zone).join(&file).exists()
+}
