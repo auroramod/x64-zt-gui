@@ -72,7 +72,7 @@ impl Row {
 
 pub fn uses_casc(game: Game, root: &Path) -> bool {
     match game {
-        Game::Iw8 | Game::S4 => {
+        Game::Iw8 | Game::Iw9 | Game::S4 => {
             root.join(CASC_DATA_FOLDER).is_dir() || !root.join(zone::ZONE_FOLDER).is_dir()
         }
         _ => game.info().stores_zones_in_casc,
