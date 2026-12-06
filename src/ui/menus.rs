@@ -75,7 +75,13 @@ pub(super) fn target_label(source: Game, target: Game) -> String {
     if source == target {
         format!("Dump only ({})", source.label())
     } else {
-        format!("Convert to {}", target.label())
+        let chain = source.chain(target);
+        if chain.is_empty() {
+            format!("Convert to {}", target.label())
+        } else {
+            let via: Vec<&str> = chain.iter().map(|game| game.label()).collect();
+            format!("Convert to {} (via {})", target.label(), via.join(", "))
+        }
     }
 }
 

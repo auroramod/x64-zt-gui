@@ -1,4 +1,5 @@
-use super::{Application, Card, CardButton, Control};
+use super::backdrop::Style;
+use super::{Application, Card, CardButton, Control, Slider};
 use crate::actions;
 use crate::game::Game;
 use crate::log::Filter;
@@ -9,7 +10,7 @@ impl Application {
         if self.settings.game_folder(game).is_some() {
             Ok(())
         } else {
-            Err(format!("Set the {} folder in Preferences", game.label()))
+            Err(format!("Set the {} folder in Settings", game.label()))
         }
     }
 
@@ -55,9 +56,18 @@ impl Application {
                 Ok(())
             }
             Control::SetupDownload if self.downloads.zonetool => Err("Downloading".into()),
-            Control::Speed => match &self.overlay.card {
-                Some(Card::Settings(card)) if !card.draft.animations => {
+            Control::Slider(slider) => match &self.overlay.card {
+                Some(Card::Settings(card))
+                    if !card.draft.animations
+                        && matches!(slider, Slider::Animation | Slider::BackdropSpeed) =>
+                {
                     Err("Animations are off".into())
+                }
+                Some(Card::Settings(card))
+                    if slider != Slider::Animation
+                        && card.draft.appearance().backdrop == Style::None =>
+                {
+                    Err("No backdrop".into())
                 }
                 _ => Ok(()),
             },

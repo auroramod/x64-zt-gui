@@ -1,6 +1,7 @@
 mod appearance;
 mod asset_card;
 mod availability;
+pub mod backdrop;
 pub mod canvas;
 mod cards;
 mod control;
@@ -30,7 +31,7 @@ use crate::storage::Writer;
 use crate::tree::{CascListing, NodeKind, Row};
 use crate::zonetool::ZoneTool;
 use asset_card::AssetCard;
-pub use control::{CardButton, Control, Switch};
+pub use control::{CardButton, Control, Slider, Switch};
 use keyboard::set_clipboard;
 use menus::target_label;
 pub use menus::{Menu, MenuKind};
@@ -58,6 +59,7 @@ const PARTIAL_AFTER: Duration = Duration::from_millis(150);
 const STRIP_PERIOD: f32 = 1.8;
 const STRIP_FRAME: Duration = Duration::from_millis(33);
 const PICK_ECHO: Duration = Duration::from_millis(400);
+const BACKDROP_FRAME: Duration = Duration::from_millis(33);
 const DEFAULT_FRAME: Duration = Duration::from_millis(8);
 const OFFSCREEN: (f32, f32) = (-1.0, -1.0);
 
@@ -148,7 +150,7 @@ pub enum Drag {
     LogSelect,
     AssetScroll { grab: f32 },
     Field(Control),
-    Slider,
+    Slider(Slider),
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -175,6 +177,12 @@ struct Dirty {
     strip: bool,
 }
 
+impl Dirty {
+    fn clean(&self) -> bool {
+        !self.full && !self.log && !self.strip
+    }
+}
+
 struct WindowState {
     handle: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
@@ -189,6 +197,8 @@ struct WindowState {
     frame: Duration,
     cursor_icon: CursorIcon,
     moving: bool,
+    backdrop: backdrop::Backdrop,
+    backdrop_at: Instant,
 }
 
 struct TreeState {
@@ -261,6 +271,7 @@ struct AssetSearch {
     generation: Arc<AtomicU64>,
     index: Option<(PathBuf, Arc<crate::assets::Index>)>,
     indexing: Option<PathBuf>,
+    reading_since: Option<Instant>,
     progress: Arc<crate::assets::Progress>,
 }
 
@@ -270,6 +281,11 @@ struct Regions {
     log: Vec<(Area, Control)>,
     overlay: Vec<(Area, Control)>,
 }
+
+type BackdropPreviews = (
+    (backdrop::Theme, usize, usize),
+    Rc<Vec<Option<Pixmap>>>,
+);
 
 pub struct Application {
     proxy: Mutex<EventLoopProxy<AppEvent>>,
@@ -294,6 +310,7 @@ pub struct Application {
     asset_search: AssetSearch,
     regions: Regions,
     section_area: Area,
+    backdrop_previews: Option<BackdropPreviews>,
     picking: bool,
     picked_at: Option<Instant>,
     layout: Layout,
@@ -342,6 +359,8 @@ impl Application {
                 frame: DEFAULT_FRAME,
                 cursor_icon: CursorIcon::Default,
                 moving: false,
+                backdrop: backdrop::Backdrop::new(),
+                backdrop_at: now,
             },
             tree: TreeState {
                 loaded: Vec::new(),
@@ -400,6 +419,7 @@ impl Application {
             asset_search: AssetSearch::default(),
             regions: Regions::default(),
             section_area: Area::default(),
+            backdrop_previews: None,
             picking: false,
             picked_at: None,
             layout: Layout::default(),

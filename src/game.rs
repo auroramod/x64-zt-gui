@@ -8,6 +8,7 @@ pub enum Game {
     Iw8,
     Iw9,
     Jup,
+    T9,
     S1,
     S2,
     S4,
@@ -28,7 +29,7 @@ pub struct GameInfo {
 }
 
 impl Game {
-    pub const ALL: [Game; 13] = [
+    pub const ALL: [Game; 14] = [
         Game::Iw3,
         Game::Iw4,
         Game::Iw5,
@@ -40,6 +41,7 @@ impl Game {
         Game::S1,
         Game::S2,
         Game::S4,
+        Game::T9,
         Game::H1,
         Game::H2,
     ];
@@ -53,7 +55,7 @@ impl Game {
                 steam_folder: Some("Call of Duty 4"),
                 builds_zones: false,
                 dumps_maps: false,
-                converts_to: &[Game::Iw7],
+                converts_to: &[Game::H1, Game::Iw6, Game::Iw7],
                 stores_zones_in_casc: false,
                 available: true,
             },
@@ -64,9 +66,9 @@ impl Game {
                 steam_folder: Some("Call of Duty Modern Warfare 2"),
                 builds_zones: false,
                 dumps_maps: false,
-                converts_to: &[],
+                converts_to: &[Game::H1, Game::Iw6, Game::Iw7],
                 stores_zones_in_casc: false,
-                available: false,
+                available: true,
             },
             Game::Iw5 => &GameInfo {
                 name: "iw5",
@@ -75,9 +77,9 @@ impl Game {
                 steam_folder: Some("Call of Duty Modern Warfare 3"),
                 builds_zones: false,
                 dumps_maps: false,
-                converts_to: &[],
+                converts_to: &[Game::H1, Game::Iw6, Game::Iw7],
                 stores_zones_in_casc: false,
-                available: false,
+                available: true,
             },
             Game::Iw6 => &GameInfo {
                 name: "iw6",
@@ -131,6 +133,17 @@ impl Game {
                 builds_zones: true,
                 dumps_maps: false,
                 converts_to: &[],
+                stores_zones_in_casc: true,
+                available: true,
+            },
+            Game::T9 => &GameInfo {
+                name: "t9",
+                label: "T9",
+                title: "Call of Duty - Black Ops Cold War (T9)",
+                steam_folder: None,
+                builds_zones: true,
+                dumps_maps: false,
+                converts_to: &[Game::Iw8],
                 stores_zones_in_casc: true,
                 available: true,
             },
@@ -208,6 +221,14 @@ impl Game {
 
     pub fn available() -> impl Iterator<Item = Game> {
         Game::ALL.into_iter().filter(|game| game.info().available)
+    }
+
+    pub fn chain(self, target: Game) -> &'static [Game] {
+        match (self, target) {
+            (Game::Iw3, Game::H1 | Game::Iw6 | Game::Iw7) => &[Game::Iw4, Game::Iw5],
+            (Game::Iw4, Game::H1 | Game::Iw6 | Game::Iw7) => &[Game::Iw5],
+            _ => &[],
+        }
     }
 
     pub fn export_targets(self) -> impl Iterator<Item = Game> {

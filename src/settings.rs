@@ -1,4 +1,5 @@
 use crate::game::Game;
+use crate::ui::backdrop::{Colors, Style};
 use crate::ui::theme::{self, Accent, Appearance, Mode, TextSize};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -11,6 +12,10 @@ const DEFAULT_TEXT_SIZE: &str = "normal";
 const DEFAULT_RUN_ARGUMENTS: &str = "+set fs_game mods/";
 const DEFAULT_RUNNER: &str = "wine";
 const DEFAULT_WINDOW: [u32; 2] = [720, 800];
+const DEFAULT_BACKDROP: &str = "none";
+const DEFAULT_BACKDROP_COLORS: &str = "accent";
+const BACKDROP_SPEED_RANGE: (f32, f32) = (0.25, 3.0);
+const BACKDROP_BRIGHTNESS_RANGE: (f32, f32) = (0.4, 1.6);
 const DEFAULT_LOG_SPLIT: f32 = 0.42;
 const LOG_SPLIT_RANGE: (f32, f32) = (0.15, 0.8);
 
@@ -72,6 +77,11 @@ pub struct Settings {
     pub runner: String,
     pub asset_listings: BTreeMap<String, String>,
     pub asset_references: bool,
+    pub folder_games_only: bool,
+    pub backdrop: String,
+    pub backdrop_colors: String,
+    pub backdrop_speed: f32,
+    pub backdrop_brightness: f32,
 }
 
 impl Default for Settings {
@@ -107,9 +117,18 @@ impl Default for Settings {
             runner: DEFAULT_RUNNER.into(),
             asset_listings: BTreeMap::new(),
             asset_references: false,
+            folder_games_only: false,
+            backdrop: DEFAULT_BACKDROP.into(),
+            backdrop_colors: DEFAULT_BACKDROP_COLORS.into(),
+            backdrop_speed: 1.0,
+            backdrop_brightness: 1.0,
         }
     }
 }
+
+pub const BACKDROP_SPEED: (f32, f32, f32) = (BACKDROP_SPEED_RANGE.0, BACKDROP_SPEED_RANGE.1, 0.25);
+pub const BACKDROP_BRIGHTNESS: (f32, f32, f32) =
+    (BACKDROP_BRIGHTNESS_RANGE.0, BACKDROP_BRIGHTNESS_RANGE.1, 0.1);
 
 impl Settings {
     pub fn from_json(text: &str) -> Settings {
@@ -134,6 +153,12 @@ impl Settings {
     pub fn game_folder(&self, game: Game) -> Option<PathBuf> {
         let path = Path::new(self.path(game).trim());
         (!path.as_os_str().is_empty() && path.is_dir()).then(|| path.to_path_buf())
+    }
+
+    pub fn shown_games(&self, current: Game) -> impl Iterator<Item = Game> + '_ {
+        Game::available().filter(move |game| {
+            !self.folder_games_only || *game == current || !self.path(*game).trim().is_empty()
+        })
     }
 
     pub fn asset_listing(&self, game: Game) -> Option<&str> {
@@ -179,6 +204,14 @@ impl Settings {
             } else {
                 0.0
             },
+            backdrop: Style::from_name(&self.backdrop),
+            backdrop_colors: Colors::from_name(&self.backdrop_colors),
+            backdrop_speed: self
+                .backdrop_speed
+                .clamp(BACKDROP_SPEED_RANGE.0, BACKDROP_SPEED_RANGE.1),
+            backdrop_brightness: self
+                .backdrop_brightness
+                .clamp(BACKDROP_BRIGHTNESS_RANGE.0, BACKDROP_BRIGHTNESS_RANGE.1),
         }
     }
 }

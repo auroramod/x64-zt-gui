@@ -19,6 +19,6 @@ mod zone;
 mod zonetool;
 
 fn main() {
-    shortcut::replace_legacy();
+    shortcut::refresh();
     ui::run();
 }

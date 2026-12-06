@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 const LISTING_FOLDER: &str = "asset_listing";
 const DEEPEST_LISTING_FOLDER: u8 = 4;
+const DOCS_SITE: &str = "https://docs.auroramod.dev";
+const DOCS_PAGE: &str = "https://docs.auroramod.dev/x64-zt";
 
 pub fn listing_url(game: Game) -> Option<&'static str> {
     Some(match game {
@@ -36,7 +38,7 @@ pub fn listing_url(game: Game) -> Option<&'static str> {
         Game::H2 => {
             "https://docs.auroramod.dev/assets/files/h2_asset_listing-fb616758e7826b401553289252bcc228.zip"
         }
-        Game::Iw3 | Game::Iw4 | Game::Iw5 | Game::Iw9 | Game::Jup => return None,
+        Game::Iw3 | Game::Iw4 | Game::Iw5 | Game::Iw9 | Game::Jup | Game::T9 => return None,
     })
 }
 
@@ -55,15 +57,24 @@ pub fn find_listing(settings: &Settings, base: &Path, game: Game) -> Option<Path
     })
 }
 
+fn published_url(game: Game) -> Option<String> {
+    let page = download::text(DOCS_PAGE).ok()?;
+    let start = format!("/assets/files/{}_asset_listing-", game.name());
+    let at = page.find(&start)?;
+    let end = at + page[at..].find(".zip")? + ".zip".len();
+    Some(format!("{DOCS_SITE}{}", &page[at..end]))
+}
+
 pub fn download_listing(base: &Path, game: Game) -> Result<PathBuf, String> {
-    let url = listing_url(game)
+    let fallback = listing_url(game)
         .ok_or_else(|| format!("No {} asset listing to download", game.label()))?;
+    let url = published_url(game).unwrap_or_else(|| fallback.to_string());
     let folder = download_folder(base, game);
-    download::archive(url, &folder)?;
+    download::archive(&url, &folder)?;
     if index::has_zone_files(&folder, DEEPEST_LISTING_FOLDER) {
         Ok(folder)
     } else {
-        Err("No .zone files in the download".into())
+        Err("No .zone or .csv files in the download".into())
     }
 }
 

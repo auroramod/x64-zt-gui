@@ -113,9 +113,19 @@ impl Application {
             .iter()
             .find(|(g, _)| *g == game)
             .map_or(crate::tree::CascListing::Pending, |(_, view)| view.clone());
-        self.worker(move || AppEvent::Tree {
-            game,
-            rows: crate::tree::list(game, &root, casc),
+        let base = self.folder.clone();
+        self.worker(move || {
+            let casc = match casc {
+                crate::tree::CascListing::Pending => {
+                    crate::casc::cached(&base, game.name(), &root)
+                        .map_or(crate::tree::CascListing::Pending, crate::tree::CascListing::Listed)
+                }
+                listing => listing,
+            };
+            AppEvent::Tree {
+                game,
+                rows: crate::tree::list(game, &root, casc),
+            }
         });
     }
 
@@ -141,11 +151,13 @@ impl Application {
         self.reshow();
         let arguments = Invocation::new(&self.settings, game, &root).arguments(Command::ListZones);
         let runner = self.settings.runner.clone();
+        let base = self.folder.clone();
         self.worker(move || {
-            AppEvent::Casc(
-                game,
-                crate::casc::list_zones(&exe, &arguments, &runner, &root),
-            )
+            let listed = crate::casc::list_zones(&exe, &arguments, &runner, &root);
+            if let Ok(names) = &listed {
+                crate::casc::store(&base, game.name(), &root, names);
+            }
+            AppEvent::Casc(game, listed)
         });
     }
 

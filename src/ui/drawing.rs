@@ -39,14 +39,14 @@ impl Application {
 
     pub(super) fn draw_main(&mut self, c: &mut Canvas) {
         let (w, h) = (self.window.width as f32, self.window.height as f32);
-        canvas::fill_rect(&mut c.pixmap, 0.0, 0.0, w, h, theme::surface(Level::Window));
+        canvas::replace_rect(&mut c.pixmap, 0.0, 0.0, w, h, theme::surface(Level::Window));
         let m = c.px(theme::MARGIN);
         let s = c.px(theme::SPACING);
         let b = c.px(theme::BUTTON_HEIGHT);
 
         let mut x = m;
         for (label, control) in [
-            ("Preferences", Control::Preferences),
+            ("Settings", Control::Preferences),
             ("Tools", Control::Tools),
         ] {
             let width = widgets::button_width(c, label).max(c.px(90.0));
@@ -137,15 +137,15 @@ impl Application {
     }
 
     fn draw_tabs(&mut self, c: &mut Canvas, area: Area) {
-        let tabs: Vec<Game> = Game::available().collect();
-        let gap = c.px(2.0);
+        let tabs: Vec<Game> = self.settings.shown_games(self.tab).collect();
+        let gap = 0.0;
         let count = tabs.len().max(1) as f32;
         let width = c
             .px(widgets::TAB_WIDTH)
             .min(((area.w - gap * (count - 1.0)) / count).floor());
         let size = c
             .px(widgets::TAB_ICON)
-            .min(width - c.px(10.0))
+            .min((width * 0.8).min(width - c.px(6.0)))
             .round()
             .max(1.0) as u32;
         let mut x = area.x;
@@ -170,11 +170,12 @@ impl Application {
     }
 
     pub(super) fn tab_icon(&mut self, game: Game, size: u32) -> Option<std::rc::Rc<Pixmap>> {
-        let inverted = super::game_icon::is_white(game) && theme::scheme() == theme::Scheme::Plain;
+        let light = theme::plain();
+        let inverted = super::game_icon::is_white(game) && light;
         if let Some((.., icon)) = self
             .tab_icons
             .iter()
-            .find(|(g, s, i, _)| *g == game && *s == size && *i == inverted)
+            .find(|(g, s, i, _)| *g == game && *s == size && *i == light)
         {
             return Some(icon.clone());
         }
@@ -187,10 +188,16 @@ impl Application {
                 pixel[1] = alpha - pixel[1].min(alpha);
                 pixel[2] = alpha - pixel[2].min(alpha);
             }
+        } else if theme::plain() && light_icon(&icon) {
+            for pixel in icon.data_mut().chunks_exact_mut(4) {
+                for channel in &mut pixel[..3] {
+                    *channel = (*channel as u32 * 3 / 5) as u8;
+                }
+            }
         }
 
         self.tab_icons
-            .retain(|(g, _, i, _)| *g != game || *i == inverted);
+            .retain(|(g, _, i, _)| *g != game || *i == light);
         if self.tab_icons.iter().filter(|(g, ..)| *g == game).count() >= 4 {
             if let Some(oldest) = self.tab_icons.iter().position(|(g, ..)| *g == game) {
                 self.tab_icons.remove(oldest);
@@ -198,7 +205,7 @@ impl Application {
         }
 
         let icon = std::rc::Rc::new(icon);
-        self.tab_icons.push((game, size, inverted, icon.clone()));
+        self.tab_icons.push((game, size, light, icon.clone()));
         Some(icon)
     }
 
@@ -842,4 +849,14 @@ impl Application {
         let start = self.regions.overlay.len() - buttons.len();
         self.regions.overlay[start..].reverse();
     }
+}
+
+fn light_icon(icon: &Pixmap) -> bool {
+    let (mut sum, mut count) = (0u64, 0u64);
+    for pixel in icon.data().chunks_exact(4).filter(|pixel| pixel[3] > 128) {
+        let alpha = pixel[3] as u64;
+        sum += (pixel[0] as u64 * 2 + pixel[1] as u64 * 5 + pixel[2] as u64) * 255 / (alpha * 8);
+        count += 1;
+    }
+    count > 0 && sum / count > 120
 }

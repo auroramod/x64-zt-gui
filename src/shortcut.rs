@@ -43,11 +43,13 @@ pub fn is_present() -> bool {
     entries().is_some_and(|entries| entries.current.exists() || entries.legacy.exists())
 }
 
-pub fn replace_legacy() {
-    let has_legacy = entries().is_some_and(|entries| entries.legacy.exists());
-    if has_legacy {
-        let _ = set_present(true);
+pub fn refresh() {
+    if cfg!(debug_assertions) || !is_present() {
+        return;
     }
+    std::thread::spawn(|| {
+        let _ = set_present(true);
+    });
 }
 
 pub fn set_present(present: bool) -> Result<(), String> {

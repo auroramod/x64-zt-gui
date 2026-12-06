@@ -132,12 +132,23 @@ pub fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Col
     }
 }
 
+pub fn replace_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Color) {
+    if let Some(rect) = Rect::from_xywh(x, y, w, h) {
+        let mut paint = solid(color);
+        paint.blend_mode = tiny_skia::BlendMode::Source;
+        paint.anti_alias = false;
+        pixmap.fill_rect(rect, &paint, Transform::identity(), None);
+    }
+}
+
 pub fn darken(pixmap: &mut Pixmap, alpha: f32) {
     let keep = ((1.0 - alpha.clamp(0.0, 1.0)) * 256.0).round() as u32;
+    let cover = 255 - ((255 * keep) >> 8);
     for pixel in pixmap.data_mut().chunks_exact_mut(4) {
         pixel[0] = ((pixel[0] as u32 * keep) >> 8) as u8;
         pixel[1] = ((pixel[1] as u32 * keep) >> 8) as u8;
         pixel[2] = ((pixel[2] as u32 * keep) >> 8) as u8;
+        pixel[3] = (((pixel[3] as u32 * keep) >> 8) + cover).min(255) as u8;
     }
 }
 
@@ -158,6 +169,32 @@ pub fn stroke_polyline(pixmap: &mut Pixmap, points: &[(f32, f32)], width: f32, c
             ..Stroke::default()
         };
         pixmap.stroke_path(&path, &solid(color), &stroke, Transform::identity(), None);
+    }
+}
+
+pub fn fill_rounded_image(
+    pixmap: &mut Pixmap,
+    image: &Pixmap,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+) {
+    let (sx, sy) = (w / image.width() as f32, h / image.height() as f32);
+    let paint = Paint {
+        anti_alias: true,
+        shader: Pattern::new(
+            image.as_ref(),
+            SpreadMode::Pad,
+            FilterQuality::Bilinear,
+            1.0,
+            Transform::from_row(sx, 0.0, 0.0, sy, x, y),
+        ),
+        ..Paint::default()
+    };
+    if let Some(path) = rounded_rect_path(x, y, w, h, radius) {
+        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
     }
 }
 

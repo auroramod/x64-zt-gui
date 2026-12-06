@@ -1,5 +1,7 @@
 use super::settings_card::{self, Section};
-use super::theme::{Accent, Mode, TextSize};
+use super::backdrop::{Colors, Style};
+use super::theme::{self, Accent, Mode, TextSize};
+use crate::settings::{self, Settings};
 use crate::game::Game;
 use crate::settings::Threads;
 
@@ -12,6 +14,50 @@ pub enum Switch {
     MoreMemory,
     StartMenu,
     Animations,
+    FolderGamesOnly,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Slider {
+    Animation,
+    BackdropSpeed,
+    BackdropBrightness,
+}
+
+impl Slider {
+    pub fn range(self) -> (f32, f32, f32) {
+        match self {
+            Slider::Animation => (theme::SPEED_MIN, theme::SPEED_MAX, theme::SPEED_STEP),
+            Slider::BackdropSpeed => settings::BACKDROP_SPEED,
+            Slider::BackdropBrightness => settings::BACKDROP_BRIGHTNESS,
+        }
+    }
+
+    pub fn value(self, settings: &Settings) -> f32 {
+        let appearance = settings.appearance();
+        match self {
+            Slider::Animation => settings.animation_speed(),
+            Slider::BackdropSpeed => appearance.backdrop_speed,
+            Slider::BackdropBrightness => appearance.backdrop_brightness,
+        }
+    }
+
+    pub fn set(self, settings: &mut Settings, value: f32) {
+        let (low, high, step) = self.range();
+        let value = ((value / step).round() * step).clamp(low, high);
+        match self {
+            Slider::Animation => settings.animation_speed = value,
+            Slider::BackdropSpeed => settings.backdrop_speed = value,
+            Slider::BackdropBrightness => settings.backdrop_brightness = value,
+        }
+    }
+
+    pub fn label(self, value: f32) -> String {
+        match self {
+            Slider::BackdropBrightness => format!("{}%", (value * 100.0).round()),
+            _ => theme::speed_label(value),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -77,7 +123,9 @@ pub enum Control {
     Accent(Accent),
     TextSize(TextSize),
     Switch(Switch),
-    Speed,
+    Slider(Slider),
+    Backdrop(Style),
+    BackdropColors(Colors),
     SetupDownload,
     SetupZonetool,
     SetupFolder(Game),

@@ -81,6 +81,13 @@ impl Application {
             return;
         }
         let dirty = std::mem::take(&mut self.dirty);
+        if dirty.clean() && self.window.backdrop.active() {
+            if let Some(c) = self.window.canvas.take() {
+                self.present(&c.pixmap, None);
+                self.window.canvas = Some(c);
+            }
+            return;
+        }
         let overlays = self.overlay.card.is_some()
             || self.overlay.menu.is_some()
             || self.tooltip_due()
@@ -142,7 +149,37 @@ impl Application {
             return;
         };
         let width = self.window.width as usize;
+        let height = self.window.height as usize;
         let data = frame.data();
+        if self.window.backdrop.active() && data.len() == width * height * 4 {
+            self.window.backdrop_at = Instant::now();
+            let backdrop = &mut self.window.backdrop;
+            let part = damage.filter(|_| buffer.age() == 1).and_then(|area| {
+                let x0 = (area.x.floor().max(0.0) as usize).min(width);
+                let y0 = (area.y.floor().max(0.0) as usize).min(height);
+                let x1 = (area.right().ceil().max(0.0) as usize).min(width);
+                let y1 = (area.bottom().ceil().max(0.0) as usize).min(height);
+                backdrop
+                    .compose_part(data, width, height, x0, x1, y0, y1, &mut buffer)
+                    .then_some((x0 & !3, y0, x1, y1))
+            });
+            match part {
+                Some((x0, y0, x1, y1)) => {
+                    let rect = softbuffer::Rect {
+                        x: x0 as u32,
+                        y: y0 as u32,
+                        width: NonZeroU32::new((x1 - x0) as u32).unwrap_or(NonZeroU32::MIN),
+                        height: NonZeroU32::new((y1 - y0) as u32).unwrap_or(NonZeroU32::MIN),
+                    };
+                    let _ = buffer.present_with_damage(&[rect]);
+                }
+                None => {
+                    backdrop.compose(data, width, height, &mut buffer);
+                    let _ = buffer.present();
+                }
+            }
+            return;
+        }
         let copy = |buffer: &mut [u32], x0: usize, y0: usize, x1: usize, y1: usize| {
             for y in y0..y1 {
                 let row = y * width;
@@ -243,7 +280,7 @@ impl ApplicationHandler<AppEvent> for Application {
             .with_inner_size(LogicalSize::new(width, height))
             .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
             .with_theme(match self.settings.mode() {
-                Mode::Dark => Some(Theme::Dark),
+                Mode::Dark | Mode::Black => Some(Theme::Dark),
                 Mode::Light => Some(Theme::Light),
                 Mode::System => None,
             })
@@ -452,6 +489,22 @@ impl ApplicationHandler<AppEvent> for Application {
             self.window.moving = false;
             self.input.rehover = true;
             self.request_redraw();
+        }
+        let minimized = self
+            .window
+            .handle
+            .as_ref()
+            .is_some_and(|window| window.is_minimized() == Some(true));
+        if self.window.backdrop.active() && !minimized {
+            let at = self.window.backdrop_at + super::BACKDROP_FRAME;
+            if at <= now {
+                if let Some(window) = &self.window.handle {
+                    window.request_redraw();
+                }
+                wakes.push(now + super::BACKDROP_FRAME);
+            } else {
+                wakes.push(at);
+            }
         }
         let waiting = self.downloads.zonetool
             || self.downloads.listing.is_some()

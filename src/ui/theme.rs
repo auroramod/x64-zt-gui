@@ -1,14 +1,70 @@
+use super::backdrop::{Colors, Style};
 use std::cell::Cell;
 use tiny_skia::Color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scheme {
     Aurora,
+    Black,
     Plain,
 }
 
 thread_local! {
     static SCHEME: Cell<Scheme> = const { Cell::new(Scheme::Aurora) };
+}
+
+thread_local! {
+    static GLASS: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_glass(glass: bool) {
+    GLASS.with(|cell| cell.set(glass));
+}
+
+pub fn glass() -> bool {
+    GLASS.with(|cell| cell.get())
+}
+
+fn glass_surface(level: Level) -> Option<Color> {
+    let dark = (0x00, 0x00, 0x00);
+    let light = (0xff, 0xff, 0xff);
+    let (tone, alpha) = match (scheme(), level) {
+        (_, Level::Card | Level::Menu) => return None,
+        (Scheme::Aurora, Level::Window) => (dark, 0.34),
+        (Scheme::Black, Level::Window) => (dark, 0.5),
+        (Scheme::Aurora | Scheme::Black, Level::Tree) => (dark, 0.42),
+        (Scheme::Aurora | Scheme::Black, Level::Log) => (dark, 0.5),
+        (Scheme::Aurora | Scheme::Black, Level::Field) => (light, 0.07),
+        (Scheme::Aurora | Scheme::Black, Level::ButtonTop) => (light, 0.13),
+        (Scheme::Aurora | Scheme::Black, Level::ButtonBottom) => (light, 0.08),
+        (Scheme::Aurora | Scheme::Black, Level::Border) => (light, 0.1),
+        (Scheme::Aurora | Scheme::Black, Level::RowHover) => (light, 0.08),
+        (Scheme::Plain, Level::Window) => (light, 0.3),
+        (Scheme::Plain, Level::Tree) => (light, 0.5),
+        (Scheme::Plain, Level::Log) => (light, 0.58),
+        (Scheme::Plain, Level::Field) => (light, 0.7),
+        (Scheme::Plain, Level::ButtonTop) => (light, 0.72),
+        (Scheme::Plain, Level::ButtonBottom) => (light, 0.5),
+        (Scheme::Plain, Level::Border) => (dark, 0.14),
+        (Scheme::Plain, Level::RowHover) => (dark, 0.06),
+    };
+    Some(rgba(tone.0, tone.1, tone.2, alpha))
+}
+
+pub fn faded(color: Color, amount: f32) -> Color {
+    if glass() {
+        with_alpha(color, 1.0 - amount)
+    } else {
+        mix(color, solid_window(), amount)
+    }
+}
+
+pub fn solid_window() -> Color {
+    let glass = glass();
+    set_glass(false);
+    let color = surface(Level::Window);
+    set_glass(glass);
+    color
 }
 
 pub fn set_scheme(scheme: Scheme) {
@@ -22,16 +78,18 @@ pub fn scheme() -> Scheme {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Mode {
     Dark,
+    Black,
     Light,
     System,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 3] = [Mode::Dark, Mode::Light, Mode::System];
+    pub const ALL: [Mode; 4] = [Mode::Dark, Mode::Black, Mode::Light, Mode::System];
 
     pub fn name(self) -> &'static str {
         match self {
             Mode::Dark => "dark",
+            Mode::Black => "black",
             Mode::Light => "light",
             Mode::System => "system",
         }
@@ -40,6 +98,7 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Mode::Dark => "Dark",
+            Mode::Black => "Black",
             Mode::Light => "Light",
             Mode::System => "System",
         }
@@ -52,6 +111,7 @@ impl Mode {
     pub fn scheme(self, system_light: bool) -> Scheme {
         match self {
             Mode::Dark => Scheme::Aurora,
+            Mode::Black => Scheme::Black,
             Mode::Light => Scheme::Plain,
             Mode::System => {
                 if system_light {
@@ -71,15 +131,19 @@ pub enum Accent {
     Blue,
     Violet,
     Magenta,
+    Red,
+    Orange,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 5] = [
+    pub const ALL: [Accent; 7] = [
         Accent::Green,
         Accent::Teal,
         Accent::Blue,
         Accent::Violet,
         Accent::Magenta,
+        Accent::Red,
+        Accent::Orange,
     ];
 
     pub fn name(self) -> &'static str {
@@ -89,6 +153,8 @@ impl Accent {
             Accent::Blue => "blue",
             Accent::Violet => "violet",
             Accent::Magenta => "magenta",
+            Accent::Red => "red",
+            Accent::Orange => "orange",
         }
     }
 
@@ -99,6 +165,8 @@ impl Accent {
             Accent::Blue => "Blue",
             Accent::Violet => "Violet",
             Accent::Magenta => "Magenta",
+            Accent::Red => "Red",
+            Accent::Orange => "Orange",
         }
     }
 
@@ -110,17 +178,25 @@ impl Accent {
     }
 
     fn shades(self) -> (u32, u32) {
-        match (scheme(), self) {
-            (Scheme::Aurora, Accent::Green) => (0x2ecc71, 0x1f8a4c),
-            (Scheme::Aurora, Accent::Teal) => (0x2cc5c0, 0x1c8582),
-            (Scheme::Aurora, Accent::Blue) => (0x5aa9ff, 0x2f7fd6),
-            (Scheme::Aurora, Accent::Violet) => (0xa78bfa, 0x7c5fe0),
-            (Scheme::Aurora, Accent::Magenta) => (0xe879f9, 0xc04ad4),
+        let scheme = match scheme() {
+            Scheme::Black => Scheme::Aurora,
+            scheme => scheme,
+        };
+        match (scheme, self) {
+            (Scheme::Aurora | Scheme::Black, Accent::Green) => (0x2ecc71, 0x1f8a4c),
+            (Scheme::Aurora | Scheme::Black, Accent::Teal) => (0x2cc5c0, 0x1c8582),
+            (Scheme::Aurora | Scheme::Black, Accent::Blue) => (0x5aa9ff, 0x2f7fd6),
+            (Scheme::Aurora | Scheme::Black, Accent::Violet) => (0xa78bfa, 0x7c5fe0),
+            (Scheme::Aurora | Scheme::Black, Accent::Magenta) => (0xe879f9, 0xc04ad4),
+            (Scheme::Aurora | Scheme::Black, Accent::Red) => (0xf87171, 0xd04848),
+            (Scheme::Aurora | Scheme::Black, Accent::Orange) => (0xfb923c, 0xd86f1c),
             (Scheme::Plain, Accent::Green) => (0x167a3c, 0x126532),
             (Scheme::Plain, Accent::Teal) => (0x0e7a75, 0x0b6763),
             (Scheme::Plain, Accent::Blue) => (0x1d6ccb, 0x1859ad),
             (Scheme::Plain, Accent::Violet) => (0x6d4fd8, 0x5a3fbd),
             (Scheme::Plain, Accent::Magenta) => (0xa82d9a, 0x8c2480),
+            (Scheme::Plain, Accent::Red) => (0xb42323, 0x961c1c),
+            (Scheme::Plain, Accent::Orange) => (0xb4520a, 0x964408),
         }
     }
 
@@ -211,6 +287,10 @@ pub struct Appearance {
     pub accent: Accent,
     pub text_scale: f32,
     pub motion: f32,
+    pub backdrop: Style,
+    pub backdrop_colors: Colors,
+    pub backdrop_speed: f32,
+    pub backdrop_brightness: f32,
 }
 
 pub fn plain() -> bool {
@@ -245,28 +325,28 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
 
 pub fn ink(alpha: f32) -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0xe0e0e0, alpha),
+        Scheme::Aurora | Scheme::Black => hex(0xe0e0e0, alpha),
         Scheme::Plain => hex(0x1c1c1c, alpha),
     }
 }
 
 pub fn ink_secondary() -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0x9a9a9a, 1.0),
+        Scheme::Aurora | Scheme::Black => hex(0x9a9a9a, 1.0),
         Scheme::Plain => hex(0x5c5c5c, 1.0),
     }
 }
 
 pub fn ink_disabled() -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0x6a6a6a, 1.0),
+        Scheme::Aurora | Scheme::Black => hex(0x6a6a6a, 1.0),
         Scheme::Plain => hex(0xa0a0a0, 1.0),
     }
 }
 
 pub fn paper() -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0x000000, 1.0),
+        Scheme::Aurora | Scheme::Black => hex(0x000000, 1.0),
         Scheme::Plain => hex(0xffffff, 1.0),
     }
 }
@@ -286,25 +366,33 @@ pub enum Level {
 }
 
 pub fn surface(level: Level) -> Color {
+    if glass() {
+        if let Some(color) = glass_surface(level) {
+            return color;
+        }
+    }
+    if scheme() == Scheme::Black {
+        return hex(black_surface(level), 1.0);
+    }
     let aurora = scheme() == Scheme::Aurora;
     let value = match level {
         Level::Window => {
             if aurora {
-                0x222222
+                0x1e1e1e
             } else {
                 0xf2f2f2
             }
         }
         Level::Tree => {
             if aurora {
-                0x1a1a1a
+                0x161616
             } else {
                 0xffffff
             }
         }
         Level::Log => {
             if aurora {
-                0x141414
+                0x121212
             } else {
                 0xfafafa
             }
@@ -362,9 +450,24 @@ pub fn surface(level: Level) -> Color {
     hex(value, 1.0)
 }
 
+fn black_surface(level: Level) -> u32 {
+    match level {
+        Level::Window => 0x0c0c0c,
+        Level::Tree => 0x050505,
+        Level::Log => 0x000000,
+        Level::Field => 0x161616,
+        Level::ButtonTop => 0x202020,
+        Level::ButtonBottom => 0x171717,
+        Level::Border => 0x1c1c1c,
+        Level::Card => 0x111111,
+        Level::Menu => 0x141414,
+        Level::RowHover => 0x1a1a1a,
+    }
+}
+
 pub fn scrim() -> f32 {
     match scheme() {
-        Scheme::Aurora => 0.55,
+        Scheme::Aurora | Scheme::Black => 0.55,
         Scheme::Plain => 0.28,
     }
 }
@@ -383,14 +486,14 @@ pub fn accent_alpha(alpha: f32) -> Color {
 
 pub fn warning() -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0xf0b43c, 1.0),
+        Scheme::Aurora | Scheme::Black => hex(0xf0b43c, 1.0),
         Scheme::Plain => hex(0x9a6200, 1.0),
     }
 }
 
 pub fn error() -> Color {
     match scheme() {
-        Scheme::Aurora => hex(0xff6b6b, 1.0),
+        Scheme::Aurora | Scheme::Black => hex(0xff6b6b, 1.0),
         Scheme::Plain => hex(0xc42b2b, 1.0),
     }
 }
@@ -401,7 +504,7 @@ pub const RADIUS: f32 = 6.0;
 pub const BUTTON_HEIGHT: f32 = 28.0;
 pub const FIELD_HEIGHT: f32 = 28.0;
 pub const ROW_HEIGHT: f32 = 22.0;
-pub const TAB_HEIGHT: f32 = 48.0;
+pub const TAB_HEIGHT: f32 = 56.0;
 pub const CHECK_SIZE: f32 = 14.0;
 pub const TEXT_SIZE: f32 = 13.0;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;

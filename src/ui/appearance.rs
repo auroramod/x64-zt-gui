@@ -1,6 +1,7 @@
+use super::backdrop::{Theme as BackdropTheme, Tone};
 use super::theme::{Appearance, Mode};
 use super::widgets::Area;
-use super::{Application, Card, Control, MIN_HEIGHT, MIN_WIDTH, theme};
+use super::{Application, Card, Control, MIN_HEIGHT, MIN_WIDTH, Slider, theme};
 use crate::settings::Settings;
 use winit::dpi::LogicalSize;
 use winit::window::Theme;
@@ -16,7 +17,7 @@ impl Application {
     pub fn apply_appearance(&mut self, appearance: Appearance) {
         if let Some(window) = &self.window.handle {
             window.set_theme(match appearance.mode {
-                Mode::Dark => Some(Theme::Dark),
+                Mode::Dark | Mode::Black => Some(Theme::Dark),
                 Mode::Light => Some(Theme::Light),
                 Mode::System => None,
             });
@@ -50,6 +51,25 @@ impl Application {
         self.motion.applied = Some(look);
         theme::set_scheme(scheme);
         theme::set_accent(appearance.accent);
+        let accent = appearance.accent.color();
+        let tone = match scheme {
+            theme::Scheme::Aurora => Tone::Dark,
+            theme::Scheme::Black => Tone::Black,
+            theme::Scheme::Plain => Tone::Light,
+        };
+        self.window.backdrop.set_theme(BackdropTheme {
+            style: appearance.backdrop,
+            colors: appearance.backdrop_colors,
+            speed: if appearance.motion > 0.0 {
+                appearance.backdrop_speed
+            } else {
+                0.0
+            },
+            brightness: appearance.backdrop_brightness,
+            tone,
+            accent: [accent.red(), accent.green(), accent.blue()].map(|c| c * 255.0),
+        });
+        theme::set_glass(self.window.backdrop.active());
         self.window.scale = self.window.system_scale * appearance.text_scale;
         self.request_redraw();
     }
@@ -63,20 +83,19 @@ impl Application {
         self.apply_appearance(appearance);
     }
 
-    pub(super) fn slide(&mut self) {
-        let Some(area) = self.area_of(Control::Speed) else {
+    pub(super) fn slide(&mut self, slider: Slider) {
+        let Some(area) = self.area_of(Control::Slider(slider)) else {
             return;
         };
         let Some(canvas) = self.window.canvas.as_ref() else {
             return;
         };
         let fraction = crate::ui::widgets::slider_fraction(canvas, area, self.input.pointer.0);
-        self.set_speed(theme::SPEED_MIN + fraction * (theme::SPEED_MAX - theme::SPEED_MIN));
+        let (low, high, _) = slider.range();
+        self.set_slider(slider, low + fraction * (high - low));
     }
 
-    pub(super) fn set_speed(&mut self, speed: f32) {
-        let speed = ((speed / theme::SPEED_STEP).round() * theme::SPEED_STEP)
-            .clamp(theme::SPEED_MIN, theme::SPEED_MAX);
-        self.edit_appearance(|draft| draft.animation_speed = speed);
+    pub(super) fn set_slider(&mut self, slider: Slider, value: f32) {
+        self.edit_appearance(|draft| slider.set(draft, value));
     }
 }

@@ -1,7 +1,8 @@
 use crate::platform::{self, WithoutConsoleWindow};
 use crate::zone;
 use std::io::Read;
-use std::path::Path;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,66 @@ const LIST_COMMAND: &[u8] = b"listzones";
 const TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const LOG_LINE_PREFIX: char = '[';
+const CACHE_FOLDER: &str = "cache";
+const CACHE_EXTENSION: &str = "zones";
+const STAMP_FILES: [&str; 2] = [".build.info", ".product.db"];
+const INDEX_FOLDER: [&str; 2] = ["Data", "data"];
+
+fn cache_file(base: &Path, game: &str) -> PathBuf {
+    base.join(CACHE_FOLDER)
+        .join(format!("{game}.{CACHE_EXTENSION}"))
+}
+
+fn stamp(root: &Path) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    platform::path_text(root).to_lowercase().hash(&mut hasher);
+    let index = root.join(INDEX_FOLDER[0]).join(INDEX_FOLDER[1]);
+    let mut files: Vec<PathBuf> = STAMP_FILES.iter().map(|name| root.join(name)).collect();
+    if let Ok(entries) = std::fs::read_dir(&index) {
+        files.extend(
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| platform::has_extension(path, "idx")),
+        );
+    }
+    files.sort();
+    for file in files {
+        let Ok(metadata) = std::fs::metadata(&file) else {
+            continue;
+        };
+        platform::file_name(&file).hash(&mut hasher);
+        metadata.len().hash(&mut hasher);
+        if let Ok(modified) = metadata.modified() {
+            modified.hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
+pub fn cached(base: &Path, game: &str, root: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(cache_file(base, game)).ok()?;
+    let mut lines = text.lines();
+    let stored: u64 = lines.next()?.parse().ok()?;
+    if stored != stamp(root) {
+        return None;
+    }
+    let names: Vec<String> = lines.map(str::to_owned).collect();
+    (!names.is_empty()).then_some(names)
+}
+
+pub fn store(base: &Path, game: &str, root: &Path, names: &[String]) {
+    let file = cache_file(base, game);
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let mut text = stamp(root).to_string();
+    for name in names {
+        text.push('\n');
+        text.push_str(name);
+    }
+    let _ = std::fs::write(file, text);
+}
 
 pub fn list_zones(
     exe: &Path,

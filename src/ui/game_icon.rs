@@ -10,6 +10,7 @@ pub fn png(game: Game) -> &'static [u8] {
         Game::Iw8 => include_bytes!("../../assets/iw8_icon.png"),
         Game::Iw9 => include_bytes!("../../assets/iw9_icon.png"),
         Game::Jup => include_bytes!("../../assets/jup_icon.png"),
+        Game::T9 => include_bytes!("../../assets/t9_icon.png"),
         Game::S1 => include_bytes!("../../assets/s1_icon.png"),
         Game::S2 => include_bytes!("../../assets/s2_icon.png"),
         Game::S4 => include_bytes!("../../assets/s4_icon.png"),

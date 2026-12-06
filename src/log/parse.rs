@@ -102,7 +102,7 @@ impl<'a> Failure<'a> {
 
     fn hint(self) -> Option<String> {
         match self {
-            Failure::ZoneNotFound => Some("Check the game folder in Preferences".into()),
+            Failure::ZoneNotFound => Some("Check the game folder in Settings".into()),
             Failure::GameNotBuilt(game) => {
                 Some(format!("This zonetool.exe was built without {game}"))
             }

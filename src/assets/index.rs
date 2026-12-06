@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering as Atomic};
 use std::thread;
 
 pub const MOST_HITS: usize = 1000;
-const LISTING_EXTENSION: &str = "zone";
+const LISTING_EXTENSIONS: [&str; 2] = ["zone", "csv"];
 const MOST_ZONES: usize = u16::MAX as usize;
 const NAME_END: u8 = b'\n';
 const MOST_READERS: usize = 8;
@@ -46,12 +46,12 @@ impl Progress {
         )
     }
 
-    fn start(&self, total: usize) {
+    pub fn start(&self, total: usize) {
         self.read.store(0, Atomic::Relaxed);
         self.total.store(total, Atomic::Relaxed);
     }
 
-    fn advance(&self) {
+    pub fn advance(&self) {
         self.read.fetch_add(1, Atomic::Relaxed);
     }
 }
@@ -87,7 +87,9 @@ pub fn has_zone_files(folder: &Path, deeper_levels: u8) -> bool {
 }
 
 fn is_zone_file(path: &Path) -> bool {
-    platform::has_extension(path, LISTING_EXTENSION)
+    LISTING_EXTENSIONS
+        .iter()
+        .any(|extension| platform::has_extension(path, extension))
 }
 
 fn collect_zone_files(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -283,7 +285,7 @@ impl Index {
         let mut files = Vec::new();
         collect_zone_files(listing, &mut files);
         if files.is_empty() {
-            return Err("No .zone files in the asset listing".into());
+            return Err("No .zone or .csv files in the asset listing".into());
         }
         files.truncate(MOST_ZONES);
         progress.start(files.len());
@@ -355,7 +357,6 @@ impl Index {
             Some((kind, name)) => (Some(kind), name),
             None => (None, text.as_str()),
         };
-        let lists_names = !text.is_empty() || only_kind.is_some();
         let query = Query {
             name: name.as_bytes(),
             anchored: kind_suffix.is_some(),
@@ -393,11 +394,15 @@ impl Index {
                     shown = true;
                 }
             }
-            if shown && lists_names {
+            if shown {
                 let lowercase = self.lowercase_name(name);
                 ranked.push(Ranked {
                     rank: query.rank(lowercase),
-                    length: lowercase.len(),
+                    length: if query.name.is_empty() {
+                        0
+                    } else {
+                        lowercase.len()
+                    },
                     name,
                 });
             }

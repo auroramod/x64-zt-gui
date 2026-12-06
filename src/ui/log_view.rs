@@ -61,7 +61,7 @@ impl Application {
         if region.w <= 0.0 {
             return;
         }
-        canvas::fill_rect(
+        canvas::replace_rect(
             &mut c.pixmap,
             region.x,
             region.y,
@@ -620,6 +620,14 @@ impl Application {
         if strip.w <= 0.0 {
             return;
         }
+        canvas::replace_rect(
+            &mut c.pixmap,
+            strip.x,
+            strip.y,
+            strip.w,
+            strip.h,
+            theme::surface(Level::Window),
+        );
         canvas::fill_rect(
             &mut c.pixmap,
             strip.x,

@@ -42,6 +42,22 @@ pub fn archive(url: &str, folder: &Path) -> Result<(), String> {
     unpacked
 }
 
+pub fn text(url: &str) -> Result<String, String> {
+    let output = Command::new(system_tool("curl"))
+        .args(&CURL_ARGUMENTS[..4])
+        .arg(url)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .without_console_window()
+        .output()
+        .map_err(|error| format!("Download failed: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err("Download failed".into())
+    }
+}
+
 pub fn downloaded_bytes(folder: &Path) -> Option<u64> {
     let partial = std::fs::metadata(folder.join(PARTIAL_ARCHIVE)).ok()?;
     Some(partial.len())

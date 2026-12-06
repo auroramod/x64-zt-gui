@@ -72,7 +72,7 @@ impl Row {
 
 pub fn uses_casc(game: Game, root: &Path) -> bool {
     match game {
-        Game::Iw8 | Game::Iw9 | Game::S4 => {
+        Game::Iw8 | Game::Iw9 | Game::S4 | Game::T9 => {
             root.join(CASC_DATA_FOLDER).is_dir() || !root.join(zone::ZONE_FOLDER).is_dir()
         }
         _ => game.info().stores_zones_in_casc,
@@ -91,13 +91,15 @@ pub fn list(game: Game, root: &Path, casc: CascListing) -> Vec<Row> {
 
 fn push_sources(root: &Path, rows: &mut Vec<Row>) {
     let sources = root.join(zone::SOURCE_FOLDER);
-    rows.push(Row::new(0, NodeKind::Root, sources.clone()));
-    rows.extend(
-        disk::sorted_entries(&sources)
-            .into_iter()
-            .filter(|path| path.is_file() && platform::has_extension(path, zone::CSV_EXTENSION))
-            .map(|path| Row::new(1, NodeKind::Source, path)),
-    );
+    let files: Vec<PathBuf> = disk::sorted_entries(&sources)
+        .into_iter()
+        .filter(|path| path.is_file() && platform::has_extension(path, zone::CSV_EXTENSION))
+        .collect();
+    if files.is_empty() {
+        return;
+    }
+    rows.push(Row::new(0, NodeKind::Root, sources));
+    rows.extend(files.into_iter().map(|path| Row::new(1, NodeKind::Source, path)));
 }
 
 fn push_zones(game: Game, root: &Path, casc: CascListing, rows: &mut Vec<Row>) {

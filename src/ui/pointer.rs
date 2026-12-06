@@ -174,9 +174,9 @@ impl Application {
                     self.card_button(CardButton::Confirm);
                 }
             }
-            Control::Speed if self.enabled(control) => {
-                self.input.drag = Some(Drag::Slider);
-                self.slide();
+            Control::Slider(slider) if self.enabled(control) => {
+                self.input.drag = Some(Drag::Slider(slider));
+                self.slide(slider);
             }
             Control::LogArea => {
                 self.input.focus = Some(Control::LogArea);
@@ -395,6 +395,12 @@ impl Application {
                 }
             }
             Control::Scheme(mode) => self.edit_appearance(|draft| draft.set_mode(mode)),
+            Control::Backdrop(style) => {
+                self.edit_appearance(|draft| draft.backdrop = style.name().into())
+            }
+            Control::BackdropColors(colors) => {
+                self.edit_appearance(|draft| draft.backdrop_colors = colors.name().into())
+            }
             Control::Accent(accent) => {
                 self.edit_appearance(|draft| draft.accent = accent.name().into())
             }
@@ -473,7 +479,7 @@ impl Application {
             Some(Drag::LogHorizontal { grab }) => self.drag_log_horizontal(grab),
             Some(Drag::LogSelect) => self.log_drag(),
             Some(Drag::AssetScroll { grab }) => self.drag_assets(grab),
-            Some(Drag::Slider) => self.slide(),
+            Some(Drag::Slider(slider)) => self.slide(slider),
             Some(Drag::Field(control)) => {
                 let Some(area) = self.area_of(control) else {
                     return;

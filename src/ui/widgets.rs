@@ -275,8 +275,8 @@ fn button_body(c: &mut Canvas, area: Area, look: &Look) {
         std::mem::swap(&mut top, &mut bottom);
     }
     if !look.enabled {
-        top = theme::mix(top, theme::surface(Level::Window), 0.5);
-        bottom = theme::mix(bottom, theme::surface(Level::Window), 0.5);
+        top = theme::faded(top, 0.5);
+        bottom = theme::faded(bottom, 0.5);
     }
     canvas::fill_rounded_gradient(
         &mut c.pixmap,
@@ -424,6 +424,17 @@ pub fn quiet_button(c: &mut Canvas, area: Area, label: &str, look: Look, color: 
 
 pub fn filter_strip(c: &mut Canvas, area: Area) {
     let line = px(c.scale, 1.0).max(1.0);
+    if theme::glass() {
+        canvas::fill_rounded_rect(
+            &mut c.pixmap,
+            area.x,
+            area.y,
+            area.w,
+            area.h,
+            px(c.scale, theme::RADIUS),
+            theme::surface(Level::Tree),
+        );
+    }
     canvas::stroke_rounded_rect(
         &mut c.pixmap,
         area.x,
@@ -885,48 +896,58 @@ pub struct TabLook<'a> {
     pub focused: bool,
 }
 
-pub const TAB_ICON: f32 = 34.0;
+pub const TAB_ICON: f32 = 46.0;
 pub const TAB_TEXT: f32 = 15.0;
-pub const TAB_WIDTH: f32 = 56.0;
+pub const TAB_WIDTH: f32 = 68.0;
 
 pub fn tab(c: &mut Canvas, area: Area, look: TabLook) {
     let radius = c.px(theme::RADIUS);
-    let idle = theme::surface(Level::Tree);
-    let lit = theme::surface(Level::ButtonBottom);
-    let hover = theme::mix(idle, theme::surface(Level::RowHover), 1.0);
-    let fill = theme::mix(theme::mix(idle, hover, look.hover), lit, look.selected);
-    canvas::fill_rounded_rect(
-        &mut c.pixmap,
-        area.x,
-        area.y,
-        area.w,
-        area.h + radius,
-        radius,
-        fill,
-    );
-    let border = theme::mix(
-        theme::surface(Level::Border),
-        theme::accent(),
-        if look.focused { 1.0 } else { 0.0 },
-    );
-    canvas::stroke_rounded_rect(
-        &mut c.pixmap,
-        area.x,
-        area.y,
-        area.w,
-        area.h + radius,
-        radius,
-        px(c.scale, 1.0).max(1.0),
-        border,
-    );
+    if look.hover > 0.0 {
+        canvas::fill_rounded_rect(
+            &mut c.pixmap,
+            area.x,
+            area.y,
+            area.w,
+            area.h,
+            radius,
+            theme::with_alpha(theme::surface(Level::RowHover), look.hover),
+        );
+    }
+    if look.focused {
+        canvas::stroke_rounded_rect(
+            &mut c.pixmap,
+            area.x,
+            area.y,
+            area.w,
+            area.h,
+            radius,
+            px(c.scale, 1.0).max(1.0),
+            theme::accent(),
+        );
+    }
+    if look.selected > 0.0 {
+        let bar_w = (area.w * 0.5 * (0.4 + 0.6 * look.selected)).round();
+        let bar_h = px(c.scale, 3.0);
+        canvas::fill_rounded_rect(
+            &mut c.pixmap,
+            (area.x + (area.w - bar_w) / 2.0).round(),
+            (area.bottom() - bar_h - px(c.scale, 2.0)).round(),
+            bar_w,
+            bar_h,
+            bar_h / 2.0,
+            theme::accent_alpha(look.selected),
+        );
+    }
+    let body = Area::new(area.x, area.y, area.w, area.h - px(c.scale, 6.0));
     if let Some(icon) = look.icon {
         let size = icon.width() as f32;
-        let x = (area.x + (area.w - size) / 2.0).round();
-        let y = (area.y + (area.h - size) / 2.0).round();
+        let x = (body.x + (body.w - size) / 2.0).round();
+        let y = (body.y + (body.h - size) / 2.0).round();
         let opacity = if look.dimmed {
-            0.35
+            0.28 + 0.2 * look.hover
         } else {
-            0.6 + 0.4 * look.selected.max(look.hover)
+            let idle = if theme::plain() { 0.85 } else { 0.55 };
+            idle + (1.0 - idle) * look.selected.max(look.hover * 0.8)
         };
         canvas::draw_image(&mut c.pixmap, icon, x, y, size, size, opacity);
         return;
@@ -942,7 +963,7 @@ pub fn tab(c: &mut Canvas, area: Area, look: TabLook) {
     };
     c.label(
         look.label,
-        area,
+        body,
         TAB_TEXT,
         Weight::Bold,
         color,
@@ -965,11 +986,7 @@ pub fn field(c: &mut Canvas, area: Area, look: FieldLook) {
     let fill = if look.enabled {
         theme::surface(Level::Field)
     } else {
-        theme::mix(
-            theme::surface(Level::Field),
-            theme::surface(Level::Window),
-            0.6,
-        )
+        theme::faded(theme::surface(Level::Field), 0.6)
     };
     canvas::fill_rounded_rect(&mut c.pixmap, area.x, area.y, area.w, area.h, radius, fill);
     let border = if look.invalid {

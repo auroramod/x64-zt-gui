@@ -1,10 +1,12 @@
+use super::control::Slider;
 use super::{Application, CardButton, Control, Switch};
 use crate::game::Game;
 use crate::settings::Settings;
 use crate::settings::Threads;
+use crate::ui::backdrop::{Backdrop, Colors, Style};
 use crate::ui::canvas::{self, Align, Weight};
 use crate::ui::text_edit::TextEdit;
-use crate::ui::theme::{self, Accent, Mode, TextSize};
+use crate::ui::theme::{self, Accent, Level, Mode, TextSize};
 use crate::ui::widgets::{self, Area, Canvas, FieldLook, Glyph, Look};
 use std::path::PathBuf;
 
@@ -130,6 +132,7 @@ impl SettingsCard {
             Switch::MoreMemory => d.more_memory,
             Switch::StartMenu => self.start_menu,
             Switch::Animations => d.animations,
+            Switch::FolderGamesOnly => d.folder_games_only,
         }
     }
 
@@ -143,6 +146,7 @@ impl SettingsCard {
             Switch::MoreMemory => d.more_memory = !d.more_memory,
             Switch::StartMenu => self.start_menu = !self.start_menu,
             Switch::Animations => d.animations = !d.animations,
+            Switch::FolderGamesOnly => d.folder_games_only = !d.folder_games_only,
         }
         self.switch_on(switch)
     }
@@ -200,7 +204,23 @@ const LABEL: f32 = 78.0;
 const SETTING: f32 = 38.0;
 const CHOICE: f32 = 216.0;
 const SLIDER: f32 = 150.0;
-const APPEARANCE_ROWS: usize = 5;
+const APPEARANCE_ROWS: usize = 6;
+const BACKDROP_ROWS: usize = 3;
+const TILE_COLUMNS: usize = 9;
+const TILE_HEIGHT: f32 = 34.0;
+const TILE_LABEL: f32 = 20.0;
+const TILE_GAP: f32 = 6.0;
+const PREVIEW_SHRINK: f32 = 3.0;
+
+fn backdrop_tiles_height(c: &Canvas) -> f32 {
+    let rows = Style::ALL.len().div_ceil(TILE_COLUMNS) as f32;
+    rows * c.px(TILE_HEIGHT + TILE_LABEL) + (rows + 1.0) * c.px(TILE_GAP)
+}
+
+fn appearance_rows(draft: &Settings) -> usize {
+    let shown = draft.appearance().backdrop != Style::None;
+    APPEARANCE_ROWS + if shown { BACKDROP_ROWS } else { 0 }
+}
 
 fn about_rows() -> usize {
     LINK_ROWS.len() + 1 + crate::shortcut::IS_SUPPORTED as usize
@@ -214,7 +234,7 @@ impl Application {
         let bodies = [
             c.px(ROW) * card.paths.len() as f32,
             c.px(SETTING) * (1 + 1 + SWITCHES.len()) as f32,
-            c.px(SETTING) * APPEARANCE_ROWS as f32,
+            c.px(SETTING) * appearance_rows(&card.draft) as f32 + backdrop_tiles_height(c),
             c.px(SETTING) * about_rows() as f32,
         ];
         let chrome = c.px(theme::CARD_HEADER)
@@ -224,7 +244,6 @@ impl Application {
             + c.px(theme::BUTTON_HEIGHT)
             + c.px(theme::CARD_PADDING);
         let limit = self.window.height as f32 - c.px(theme::CARD_WINDOW_MARGIN);
-        let tallest = (chrome + bodies.into_iter().fold(0.0, f32::max)).min(limit);
         let goal = (chrome + bodies[card.section.index()]).min(limit);
         let w = c
             .px(540.0)
@@ -232,20 +251,20 @@ impl Application {
         let h = self.eased(Control::CardArea, goal).round();
         Area::new(
             ((self.window.width as f32 - w) / 2.0).round(),
-            ((self.window.height as f32 - tallest) / 2.0).round(),
+            ((self.window.height as f32 - h) / 2.0).round(),
             w,
             h,
         )
     }
 
     pub(super) fn draw_settings_card(&mut self, c: &mut Canvas, area: Area) {
-        let content = widgets::card(c, area, "Preferences");
+        let content = widgets::card(c, area, "Settings");
         let Some(super::Card::Settings(card)) = self.overlay.card.take() else {
             return;
         };
         let card = *card;
 
-        let segment = Area::new(content.x, content.y, c.px(420.0).min(content.w), c.px(30.0));
+        let segment = Area::new(content.x, content.y, content.w, c.px(30.0));
         let hovers = Section::ALL.map(|section| self.hover_amount(Control::Section(section)));
         let position = self.eased(
             Control::Section(Section::default()),
@@ -475,37 +494,64 @@ impl Application {
             self.regions.overlay.push((row, animations));
             y += setting_h;
             titled(c, y, "Animation speed", moving, false);
-            let speed = card.draft.animation_speed();
-            let slider_w = c.px(SLIDER).min(content.w * 0.4);
-            let slider = Area::new(content.right() - slider_w, y, slider_w, setting_h);
-            let fraction = self.eased(
-                Control::Speed,
-                (speed - theme::SPEED_MIN) / (theme::SPEED_MAX - theme::SPEED_MIN),
-            );
-            widgets::slider(
+            self.slider_row(c, content, y, &card.draft, Slider::Animation, moving);
+            y += setting_h;
+            titled(c, y, "", true, false);
+            let folder_games = Control::Switch(Switch::FolderGamesOnly);
+            let row = Area::new(content.x, y, content.w, setting_h);
+            widgets::switch(
                 c,
-                slider,
-                fraction,
+                row,
+                "Only show games with a folder",
+                self.toggle_amount(folder_games, card.draft.folder_games_only),
                 Look {
-                    focused: self.ring(Control::Speed),
-                    ..Look::new(self.hover_amount(Control::Speed), moving)
+                    focused: self.ring(folder_games),
+                    ..Look::new(self.hover_amount(folder_games), true)
                 },
             );
-            self.regions.overlay.push((slider, Control::Speed));
-            let value = Area::new(slider.x - c.px(60.0), y, c.px(48.0), setting_h);
-            let color = if moving {
-                theme::ink_secondary()
-            } else {
-                theme::ink_disabled()
-            };
-            c.label(
-                &theme::speed_label(speed),
-                value,
-                theme::TEXT_SIZE,
-                Weight::Regular,
-                color,
-                Align::Right,
+            self.regions.overlay.push((row, folder_games));
+            y += setting_h;
+            canvas::fill_rect(
+                &mut c.pixmap,
+                content.x,
+                y.round(),
+                content.w,
+                widgets::px(c.scale, 1.0).max(1.0),
+                theme::ink(0.08),
             );
+            y = self.draw_backdrop_tiles(c, content, y + c.px(TILE_GAP), &card.draft);
+            let shown = appearance.backdrop != Style::None;
+            if shown {
+                titled(c, y, "Colors", true, false);
+                self.choice(
+                    c,
+                    content,
+                    y,
+                    &Colors::ALL.map(|colors| (colors, colors.label())),
+                    appearance.backdrop_colors,
+                    Control::BackdropColors,
+                );
+                y += setting_h;
+                titled(c, y, "Speed", shown && card.draft.animations, false);
+                self.slider_row(
+                    c,
+                    content,
+                    y,
+                    &card.draft,
+                    Slider::BackdropSpeed,
+                    shown && card.draft.animations,
+                );
+                y += setting_h;
+                titled(c, y, "Brightness", shown, false);
+                self.slider_row(
+                    c,
+                    content,
+                    y,
+                    &card.draft,
+                    Slider::BackdropBrightness,
+                    shown,
+                );
+            }
         } else {
             let field = field_row(
                 self,
@@ -693,6 +739,191 @@ impl Application {
             );
             self.regions.overlay.push((row, control));
         }
+    }
+
+    fn slider_row(
+        &mut self,
+        c: &mut Canvas,
+        content: Area,
+        y: f32,
+        draft: &crate::settings::Settings,
+        slider: Slider,
+        enabled: bool,
+    ) {
+        let control = Control::Slider(slider);
+        let setting_h = c.px(SETTING);
+        let value = slider.value(draft);
+        let (low, high, _) = slider.range();
+        let slider_w = c.px(SLIDER).min(content.w * 0.4);
+        let area = Area::new(content.right() - slider_w, y, slider_w, setting_h);
+        let fraction = self.eased(control, (value - low) / (high - low));
+        widgets::slider(
+            c,
+            area,
+            fraction,
+            Look {
+                focused: self.ring(control),
+                ..Look::new(self.hover_amount(control), enabled)
+            },
+        );
+        self.regions.overlay.push((area, control));
+        let label = Area::new(area.x - c.px(60.0), y, c.px(48.0), setting_h);
+        let color = if enabled {
+            theme::ink_secondary()
+        } else {
+            theme::ink_disabled()
+        };
+        c.label(
+            &slider.label(value),
+            label,
+            theme::TEXT_SIZE,
+            Weight::Regular,
+            color,
+            Align::Right,
+        );
+    }
+
+    fn draw_backdrop_tiles(
+        &mut self,
+        c: &mut Canvas,
+        content: Area,
+        y: f32,
+        draft: &crate::settings::Settings,
+    ) -> f32 {
+        let gap = c.px(TILE_GAP);
+        let columns = TILE_COLUMNS as f32;
+        let tile_w = ((content.w - gap * (columns - 1.0)) / columns).floor();
+        let tile_h = c.px(TILE_HEIGHT);
+        let label_h = c.px(TILE_LABEL);
+        let radius = c.px(theme::RADIUS);
+        let selected = draft.appearance().backdrop;
+        let previews = self.backdrop_previews(draft, tile_w, tile_h);
+        for (index, style) in Style::ALL.into_iter().enumerate() {
+            let column = (index % TILE_COLUMNS) as f32;
+            let row = (index / TILE_COLUMNS) as f32;
+            let x = content.x + column * (tile_w + gap);
+            let top = y + row * (tile_h + label_h + gap);
+            let control = Control::Backdrop(style);
+            let picture = Area::new(x, top, tile_w, tile_h);
+            match previews.get(index).and_then(Option::as_ref) {
+                Some(image) => canvas::fill_rounded_image(
+                    &mut c.pixmap,
+                    image,
+                    picture.x,
+                    picture.y,
+                    picture.w,
+                    picture.h,
+                    radius,
+                ),
+                None => canvas::fill_rounded_rect(
+                    &mut c.pixmap,
+                    picture.x,
+                    picture.y,
+                    picture.w,
+                    picture.h,
+                    radius,
+                    theme::surface(Level::Field),
+                ),
+            }
+            let hover = self.hover_amount(control);
+            if hover > 0.0 {
+                canvas::fill_rounded_rect(
+                    &mut c.pixmap,
+                    picture.x,
+                    picture.y,
+                    picture.w,
+                    picture.h,
+                    radius,
+                    theme::ink(0.08 * hover),
+                );
+            }
+            let lit = self.eased(control, if style == selected { 1.0 } else { 0.0 });
+            let ring = if self.ring(control) {
+                theme::accent()
+            } else {
+                theme::mix(theme::ink(0.12), theme::accent(), lit)
+            };
+            let stroke = c.px(1.0 + lit);
+            canvas::stroke_rounded_rect(
+                &mut c.pixmap,
+                picture.x,
+                picture.y,
+                picture.w,
+                picture.h,
+                radius,
+                stroke,
+                ring,
+            );
+            let name = Area::new(x, picture.bottom(), tile_w, label_h);
+            c.label(
+                style.label(),
+                name,
+                theme::SMALL_TEXT_SIZE,
+                if style == selected {
+                    Weight::Bold
+                } else {
+                    Weight::Regular
+                },
+                if style == selected {
+                    theme::ink(1.0)
+                } else {
+                    theme::ink_secondary()
+                },
+                Align::Center,
+            );
+            self.regions
+                .overlay
+                .push((Area::new(x, top, tile_w, tile_h + label_h), control));
+        }
+        y + backdrop_tiles_height(c) - c.px(TILE_GAP)
+    }
+
+    fn backdrop_previews(
+        &mut self,
+        draft: &crate::settings::Settings,
+        tile_w: f32,
+        tile_h: f32,
+    ) -> std::rc::Rc<Vec<Option<tiny_skia::Pixmap>>> {
+        let appearance = draft.appearance();
+        let accent = appearance.accent.color();
+        let scheme = appearance.mode.scheme(self.window.system_light);
+        let tone = match scheme {
+            theme::Scheme::Aurora => crate::ui::backdrop::Tone::Dark,
+            theme::Scheme::Black => crate::ui::backdrop::Tone::Black,
+            theme::Scheme::Plain => crate::ui::backdrop::Tone::Light,
+        };
+        let width = ((tile_w / PREVIEW_SHRINK).ceil() as usize).max(4);
+        let height = ((tile_h / PREVIEW_SHRINK).ceil() as usize).max(4);
+        let base = crate::ui::backdrop::Theme {
+            style: Style::None,
+            colors: appearance.backdrop_colors,
+            speed: 1.0,
+            brightness: appearance.backdrop_brightness,
+            tone,
+            accent: [accent.red(), accent.green(), accent.blue()].map(|c| c * 255.0),
+        };
+        let key = (base, width, height);
+        if let Some((cached, previews)) = &self.backdrop_previews {
+            if *cached == key {
+                return previews.clone();
+            }
+        }
+        let previews: Vec<Option<tiny_skia::Pixmap>> = Style::ALL
+            .into_iter()
+            .map(|style| {
+                if style == Style::None {
+                    return None;
+                }
+                let pixels = Backdrop::preview(base, style, width, height);
+                tiny_skia::Pixmap::from_vec(
+                    pixels,
+                    tiny_skia::IntSize::from_wh(width as u32, height as u32)?,
+                )
+            })
+            .collect();
+        let previews = std::rc::Rc::new(previews);
+        self.backdrop_previews = Some((key, previews.clone()));
+        previews
     }
 
     fn choice<T: Copy + PartialEq>(

@@ -11,8 +11,11 @@ use crate::ui::widgets::{self, Area, Canvas, FieldLook, Glyph, Look, MenuItem, T
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 const MEGABYTE: u64 = 1024 * 1024;
+const DOT_STEP_MILLISECONDS: u128 = 500;
+const DOT_CYCLE: [usize; 4] = [1, 2, 3, 2];
 
 struct Looks {
     references: Look,
@@ -52,8 +55,12 @@ impl AssetCard {
         }
     }
 
+    fn capped(&self) -> bool {
+        self.found.total > self.found.hits.len()
+    }
+
     fn content(&self, row: f32) -> f32 {
-        self.found.hits.len() as f32 * row
+        (self.found.hits.len() + usize::from(self.capped())) as f32 * row
     }
 
     pub fn scroll_to(&mut self, goal: f32, row: f32, ease: bool) {
@@ -134,6 +141,7 @@ impl Application {
     fn index_listing(&mut self, listing: PathBuf) {
         if self.asset_search.indexing.as_ref() != Some(&listing) {
             self.asset_search.indexing = Some(listing.clone());
+            self.asset_search.reading_since = Some(Instant::now());
             let progress = Arc::new(assets::Progress::default());
             self.asset_search.progress = progress.clone();
             self.worker(move || {
@@ -465,42 +473,20 @@ impl Application {
         (format!("No {} asset listing", card.game.label()), false)
     }
 
-    fn hit_status(&self, card: &AssetCard) -> String {
-        if card.fault.is_some() || card.listing.is_none() {
-            return String::new();
-        }
-        if card
-            .listing
+    fn reading(&self, card: &AssetCard) -> bool {
+        card.fault.is_none()
+            && card
+                .listing
                 .as_ref()
                 .is_some_and(|listing| self.listing_index(listing).is_none())
-        {
-            return match self.asset_search.progress.zones() {
-                (_, 0) => "Reading asset listing".into(),
-                (read, total) => format!(
-                    "Reading asset listing, {} of {} zones",
-                    full_count(read),
-                    full_count(total)
-                ),
-            };
-        }
-        let found = &card.found;
-        let zones = if found.zones == 1 {
-            "1 zone".to_string()
-        } else {
-            format!("{} zones", full_count(found.zones))
-        };
-        let browsing = !card.edit.text.trim().is_empty() || card.kind.is_some();
-        match found.hits.len() {
-            0 if browsing => "No assets match".into(),
-            0 => format!("{} assets in {zones}", full_count(found.all)),
-            n if found.total > n => format!(
-                "First {} of {} assets in {zones}",
-                full_count(n),
-                full_count(found.total)
-            ),
-            1 => format!("1 asset in {zones}"),
-            n => format!("{} assets in {zones}", full_count(n)),
-        }
+    }
+
+    fn reading_dots(&self) -> usize {
+        let elapsed = self
+            .asset_search
+            .reading_since
+            .map_or(0, |since| since.elapsed().as_millis());
+        DOT_CYCLE[(elapsed / DOT_STEP_MILLISECONDS) as usize % DOT_CYCLE.len()]
     }
 
     pub(super) fn draw_asset_card(&mut self, c: &mut Canvas, area: Area) {
@@ -556,22 +542,11 @@ impl Application {
         self.regions.overlay.push((field, Control::AssetField));
         y += field_h + gap;
 
-        if card.listing.is_some() && card.fault.is_none() {
+        if card.listing.is_some() && card.fault.is_none() && !self.reading(card) {
             let strip_h = c.px(28.0);
             self.draw_kinds(c, Area::new(content.x, y, content.w, strip_h), card);
             y += strip_h + c.px(6.0);
         }
-        let status = Area::new(content.x, y, content.w, c.px(20.0));
-        let status_text = self.hit_status(card);
-        c.label(
-            &status_text,
-            status,
-            theme::SMALL_TEXT_SIZE,
-            Weight::Regular,
-            secondary,
-            Align::Left,
-        );
-        y += status.h + c.px(4.0);
 
         let bottom = area.bottom() - c.px(theme::CARD_PADDING) - button_h;
         let frame = Area::new(content.x, y, content.w, bottom - c.px(12.0) - y);
@@ -595,6 +570,10 @@ impl Application {
 
         if card.listing.is_none() {
             self.draw_no_listing(c, inner, card, looks.download);
+        } else if self.reading(card) {
+            self.draw_reading(c, inner);
+        } else if card.found.hits.is_empty() {
+            self.draw_quiet(c, inner, card.fault.as_deref().unwrap_or("No assets match"));
         } else {
             self.draw_hits(c, frame, inner, card, row_h, small);
         }
@@ -755,6 +734,61 @@ impl Application {
         }
     }
 
+    fn draw_quiet(&mut self, c: &mut Canvas, inner: Area, text: &str) {
+        let line = Area::new(
+            inner.x + c.px(12.0),
+            inner.y + inner.h * 0.42 - c.px(10.0),
+            inner.w - c.px(24.0),
+            c.px(20.0),
+        );
+        let fitted = c
+            .text
+            .fit(text, c.text_size(theme::TEXT_SIZE), Weight::Regular, line.w)
+            .into_owned();
+        c.label(
+            &fitted,
+            line,
+            theme::TEXT_SIZE,
+            Weight::Regular,
+            theme::ink_secondary(),
+            Align::Center,
+        );
+    }
+
+    fn draw_reading(&mut self, c: &mut Canvas, inner: Area) {
+        let lead = "Reading asset listing";
+        let dots = ".".repeat(self.reading_dots());
+        let count = match self.asset_search.progress.zones() {
+            (_, 0) => String::new(),
+            (read, total) => format!(" ({}/{} zones)", full_count(read), full_count(total)),
+        };
+        let size = theme::TEXT_SIZE;
+        let lead_w = c.measure(lead, size, Weight::Regular);
+        let dots_w = c.measure("...", size, Weight::Regular);
+        let count_w = c.measure(&count, size, Weight::Regular);
+        let line_h = c.px(20.0);
+        let y = inner.y + inner.h * 0.42 - line_h / 2.0;
+        let x = (inner.x + (inner.w - lead_w - dots_w - count_w) / 2.0).round();
+        let ink = theme::ink_secondary();
+        c.label(lead, Area::new(x, y, lead_w, line_h), size, Weight::Regular, ink, Align::Left);
+        c.label(
+            &dots,
+            Area::new(x + lead_w, y, dots_w, line_h),
+            size,
+            Weight::Regular,
+            ink,
+            Align::Left,
+        );
+        c.label(
+            &count,
+            Area::new(x + lead_w + dots_w, y, count_w + c.px(2.0), line_h),
+            size,
+            Weight::Regular,
+            ink,
+            Align::Left,
+        );
+    }
+
     fn draw_no_listing(&mut self, c: &mut Canvas, inner: Area, card: &AssetCard, look: Look) {
         let (text, fault) = self.listing_status(card);
         let middle = inner.y + inner.h * 0.42;
@@ -895,6 +929,25 @@ impl Application {
             );
             self.regions.overlay.push((bar, Control::AssetHit(index)));
         }
+        if card.capped() {
+            let y = inner.y + hits.len() as f32 * row_h - offset;
+            let note = Area::new(inner.x, y, bar_w, row_h);
+            if note.intersect(&inner).h > 0.0 {
+                let text = format!(
+                    "First {} of {}. Type to narrow the list.",
+                    full_count(hits.len()),
+                    full_count(card.found.total)
+                );
+                c.label(
+                    &text,
+                    note,
+                    theme::SMALL_TEXT_SIZE,
+                    Weight::Regular,
+                    theme::ink_secondary(),
+                    Align::Center,
+                );
+            }
+        }
         c.text.set_clip(None);
         let track = Area::new(
             frame.right() - c.px(theme::SCROLLBAR_WIDTH) - c.px(2.0),
@@ -912,7 +965,7 @@ impl Application {
         if let Some(handle) = widgets::scrollbar(
             c,
             track,
-            hits.len() as f32 * row_h,
+            card.content(row_h),
             inner.h,
             offset,
             hover,

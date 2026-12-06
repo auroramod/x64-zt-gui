@@ -220,17 +220,19 @@ impl Application {
                     self.scroll_tree_to(next);
                 }
             }
-            (Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight), Some(Control::Speed))
-                if self.enabled(Control::Speed) =>
-            {
+            (
+                Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight),
+                Some(Control::Slider(slider)),
+            ) if self.enabled(Control::Slider(slider)) => {
+                let (_, _, step) = slider.range();
                 let step = if event.logical_key == Key::Named(NamedKey::ArrowRight) {
-                    theme::SPEED_STEP
+                    step
                 } else {
-                    -theme::SPEED_STEP
+                    -step
                 };
                 if let Some(Card::Settings(card)) = &self.overlay.card {
-                    let speed = card.draft.animation_speed() + step;
-                    self.set_speed(speed);
+                    let value = slider.value(&card.draft) + step;
+                    self.set_slider(slider, value);
                 }
             }
             (Key::Named(NamedKey::ArrowRight), Some(Control::TreeArea)) => {
