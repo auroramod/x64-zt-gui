@@ -134,7 +134,8 @@ impl Settings {
     pub fn from_json(text: &str) -> Settings {
         let mut settings: Settings = serde_json::from_str(text).unwrap_or_default();
         for game in Game::ALL {
-            settings.paths.entry(game.name().to_string()).or_default();
+            let path = settings.path(game).to_string();
+            settings.set_path(game, path);
         }
         settings.log_split = settings
             .log_split
@@ -147,7 +148,7 @@ impl Settings {
     }
 
     pub fn set_path(&mut self, game: Game, path: String) {
-        self.paths.insert(game.name().to_string(), path);
+        self.paths.insert(game.name().to_string(), game_root(game, path));
     }
 
     pub fn game_folder(&self, game: Game) -> Option<PathBuf> {
@@ -213,5 +214,34 @@ impl Settings {
                 .backdrop_brightness
                 .clamp(BACKDROP_BRIGHTNESS_RANGE.0, BACKDROP_BRIGHTNESS_RANGE.1),
         }
+    }
+}
+
+const OODLE_PREFIX: &str = "oo2core";
+
+fn has_oodle(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            name.starts_with(OODLE_PREFIX) && name.ends_with(".dll")
+        })
+    })
+}
+
+fn game_root(game: Game, path: String) -> String {
+    let root = Path::new(path.trim());
+    if !game.info().stores_zones_in_casc || !root.is_dir() || has_oodle(root) {
+        return path;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return path;
+    };
+    let mut inner = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|folder| folder.is_dir() && has_oodle(folder));
+    match (inner.next(), inner.next()) {
+        (Some(folder), None) => crate::platform::path_text(&folder),
+        _ => path,
     }
 }

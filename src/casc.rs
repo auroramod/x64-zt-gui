@@ -10,6 +10,7 @@ const LIST_COMMAND: &[u8] = b"listzones";
 const TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const LOG_LINE_PREFIX: char = '[';
+const ERROR_PREFIX: &str = "error:";
 const CACHE_FOLDER: &str = "cache";
 const CACHE_EXTENSION: &str = "zones";
 const STAMP_FILES: [&str; 2] = [".build.info", ".product.db"];
@@ -85,21 +86,32 @@ pub fn list_zones(
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .without_console_window()
         .spawn()
         .map_err(|error| format!("Could not start zonetool: {error}"))?;
     let mut stdout = child.stdout.take().ok_or("Could not read zonetool")?;
+    let mut stderr = child.stderr.take().ok_or("Could not read zonetool")?;
     let reader = std::thread::spawn(move || {
         let mut output = Vec::new();
         let _ = stdout.read_to_end(&mut output);
         output
     });
+    let errors = std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let _ = stderr.read_to_end(&mut output);
+        output
+    });
     let status = wait_with_timeout(&mut child);
     let output = reader.join().unwrap_or_default();
+    let errors = errors.join().unwrap_or_default();
     match status {
         None => return Err("zonetool took too long".into()),
-        Some(status) if !status.success() => return Err("zonetool failed to list zones".into()),
+        Some(status) if !status.success() => {
+            return Err(failure(&errors)
+                .or_else(|| failure(&output))
+                .unwrap_or_else(|| "zonetool failed to list zones".into()));
+        }
         Some(_) => {}
     }
     let fastfile_suffix = format!(".{}", zone::FASTFILE_EXTENSION);
@@ -116,6 +128,17 @@ pub fn list_zones(
         return Err("No zones found".into());
     }
     Ok(names)
+}
+
+fn failure(output: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(output);
+    let line = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(ERROR_PREFIX))?
+        .trim();
+    let mut characters = line.chars();
+    let first = characters.next()?;
+    Some(first.to_uppercase().chain(characters).collect())
 }
 
 fn supports_listing(exe: &Path) -> bool {
