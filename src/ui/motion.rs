@@ -90,6 +90,7 @@ impl Application {
             || self.overlay.menu_fade.running()
             || self.tree.scroll.running()
             || self.log_pane.scroll.running()
+            || self.editor_scrolling()
             || self.motion.tab_fade.running()
             || self.motion.eases.iter().any(|(_, t)| t.running())
             || self

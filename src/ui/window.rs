@@ -251,7 +251,7 @@ impl Application {
                 self.dirty.log = true;
             }
         }
-        if self.input.focus.is_some_and(|focused| focused.is_field())
+        if self.input.focus.is_some_and(|focused| focused.takes_text())
             || self.tooltip_due()
             || self.downloads.zonetool
             || self.downloads.listing.is_some()
@@ -391,6 +391,12 @@ impl ApplicationHandler<AppEvent> for Application {
             AppEvent::Assets { generation, found } => self.assets_found(generation, found),
             AppEvent::Indexed(path, result) => self.indexed(path, result),
             AppEvent::Listing(game, result) => self.listing_done(game, result),
+            AppEvent::Opened(path, result) => self.opened(path, result),
+            AppEvent::Saved {
+                path,
+                revision,
+                result,
+            } => self.saved(path, revision, result),
             AppEvent::Cache(game, items) => {
                 if game == self.tab && self.run.is_none() {
                     self.open_card(Card::Cache { items });
@@ -402,6 +408,9 @@ impl ApplicationHandler<AppEvent> for Application {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => {
+                if self.asks_before_closing() {
+                    return;
+                }
                 self.stop();
                 if let Some(window) = &self.window.handle {
                     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
@@ -512,7 +521,7 @@ impl ApplicationHandler<AppEvent> for Application {
         if waiting {
             wakes.push(now + Duration::from_millis(250));
         }
-        if self.input.focus.is_some_and(|focused| focused.is_field()) {
+        if self.input.focus.is_some_and(|focused| focused.takes_text()) {
             let blinks = self.input.caret_since.elapsed().as_millis() / CARET_BLINK.as_millis() + 1;
             wakes.push(self.input.caret_since + CARET_BLINK * blinks as u32);
         }

@@ -491,6 +491,20 @@ pub fn warning() -> Color {
     }
 }
 
+pub fn code_string() -> Color {
+    match scheme() {
+        Scheme::Aurora | Scheme::Black => hex(0x9fd28a, 1.0),
+        Scheme::Plain => hex(0x2f7a33, 1.0),
+    }
+}
+
+pub fn code_number() -> Color {
+    match scheme() {
+        Scheme::Aurora | Scheme::Black => hex(0x86b8ff, 1.0),
+        Scheme::Plain => hex(0x1d5fb0, 1.0),
+    }
+}
+
 pub fn error() -> Color {
     match scheme() {
         Scheme::Aurora | Scheme::Black => hex(0xff6b6b, 1.0),
@@ -511,6 +525,8 @@ pub const SMALL_TEXT_SIZE: f32 = 12.0;
 pub const TITLE_TEXT_SIZE: f32 = 15.0;
 pub const LOG_TEXT_SIZE: f32 = 12.5;
 pub const LOG_ROW_HEIGHT: f32 = 18.0;
+pub const EDITOR_TEXT_SIZE: f32 = 12.5;
+pub const EDITOR_ROW_HEIGHT: f32 = 18.0;
 pub const RIGHT_PANEL_WIDTH: f32 = 200.0;
 pub const STATUS_HEIGHT: f32 = 30.0;
 pub const SPLITTER_HEIGHT: f32 = 8.0;

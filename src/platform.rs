@@ -137,6 +137,11 @@ pub fn open(target: &Path) {
     });
 }
 
+pub fn open_with(program: &Path, target: &Path) {
+    let (program, target) = (program.to_path_buf(), target.to_path_buf());
+    spawn_in_background(move || Command::new(&program).arg(&target).spawn());
+}
+
 fn spawn_in_background(
     start: impl FnOnce() -> std::io::Result<std::process::Child> + Send + 'static,
 ) {

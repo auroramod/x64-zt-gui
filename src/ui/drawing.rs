@@ -602,6 +602,8 @@ impl Application {
                 self.draw_setup_card(c, area);
             } else if matches!(self.overlay.card, Some(Card::Assets(_))) {
                 self.draw_asset_card(c, area);
+            } else if matches!(self.overlay.card, Some(Card::Editor(_))) {
+                self.draw_editor_card(c, area);
             } else {
                 self.draw_small_card(c, area);
             }
@@ -668,6 +670,9 @@ impl Application {
         }
         if matches!(self.overlay.card, Some(Card::Assets(_))) {
             return self.asset_card_area(c);
+        }
+        if matches!(self.overlay.card, Some(Card::Editor(_))) {
+            return self.editor_card_area(c);
         }
         let lines = match &self.overlay.card {
             Some(Card::Message { text, .. }) => text.lines().count().max(1),

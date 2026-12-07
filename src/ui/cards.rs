@@ -23,6 +23,9 @@ impl Application {
         if self.overlay.card.is_none() || self.overlay.card_closing {
             return;
         }
+        if self.asks_before_closing() {
+            return;
+        }
         if matches!(self.overlay.card, Some(Card::Settings(_))) {
             self.apply_appearance(self.settings.appearance());
         }
@@ -41,7 +44,7 @@ impl Application {
         }
         match card {
             Card::Settings(_) => self.apply_settings(),
-            Card::Message { .. } | Card::Setup => self.close_card(),
+            Card::Message { .. } | Card::Setup | Card::Editor(_) => self.close_card(),
             Card::Assets(_) => self.show_asset_zone(),
             Card::Prompt { edit, purpose, .. } => {
                 let zone = edit.text.trim().to_string();

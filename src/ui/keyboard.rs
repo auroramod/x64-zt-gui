@@ -140,6 +140,10 @@ impl Application {
             }
             return;
         }
+        if self.editing_file() {
+            self.input.focus = Some(Control::EditorText);
+            return self.editor_key(&event, control, shift);
+        }
         if let Key::Named(NamedKey::Tab) = event.logical_key {
             return self.move_focus(shift);
         }

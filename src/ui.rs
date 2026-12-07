@@ -6,6 +6,8 @@ pub mod canvas;
 mod cards;
 mod control;
 mod drawing;
+mod editor;
+mod editor_view;
 mod game_icon;
 mod jobs;
 mod keyboard;
@@ -31,7 +33,7 @@ use crate::storage::Writer;
 use crate::tree::{CascListing, NodeKind, Row};
 use crate::zonetool::ZoneTool;
 use asset_card::AssetCard;
-pub use control::{CardButton, Control, Slider, Switch};
+pub use control::{CardButton, Control, EditorButton, Slider, Switch};
 use keyboard::set_clipboard;
 use menus::target_label;
 pub use menus::{Menu, MenuKind};
@@ -92,6 +94,7 @@ pub enum Card {
     },
     Setup,
     Assets(Box<AssetCard>),
+    Editor(Box<editor::FileEditor>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -120,6 +123,12 @@ pub enum AppEvent {
     },
     Indexed(PathBuf, Result<Arc<crate::assets::Index>, String>),
     Listing(Game, Result<PathBuf, String>),
+    Opened(PathBuf, Result<crate::text_file::TextFile, String>),
+    Saved {
+        path: PathBuf,
+        revision: u64,
+        result: Result<(), String>,
+    },
 }
 
 #[derive(Clone, Default, Debug)]
@@ -149,6 +158,9 @@ pub enum Drag {
     LogHorizontal { grab: f32 },
     LogSelect,
     AssetScroll { grab: f32 },
+    EditorSelect,
+    EditorScroll { grab: f32 },
+    EditorSideways { grab: f32 },
     Field(Control),
     Slider(Slider),
 }

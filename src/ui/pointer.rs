@@ -1,3 +1,4 @@
+use super::editor_view::editable;
 use super::widgets::Area;
 use super::{
     Application, Card, CardButton, Control, DOUBLE_CLICK, Drag, MenuKind, Pick, Switch,
@@ -71,7 +72,7 @@ impl Application {
         let icon = match hover {
             Some(Control::Splitter) => CursorIcon::RowResize,
             Some(c) if c.is_field() => CursorIcon::Text,
-            Some(Control::LogArea) => CursorIcon::Text,
+            Some(Control::LogArea | Control::EditorText) => CursorIcon::Text,
             _ => CursorIcon::Default,
         };
         let icon = if matches!(self.input.drag, Some(Drag::Splitter { .. })) {
@@ -168,6 +169,20 @@ impl Application {
                     .map_or(0.0, |area| self.input.pointer.1 - area.y);
                 self.input.drag = Some(Drag::AssetScroll { grab });
             }
+            Control::EditorText => self.editor_press(double),
+            Control::EditorScroll => {
+                let grab = self
+                    .area_of(control)
+                    .map_or(0.0, |area| self.input.pointer.1 - area.y);
+                self.input.drag = Some(Drag::EditorScroll { grab });
+            }
+            Control::EditorSideways => {
+                let grab = self
+                    .area_of(control)
+                    .map_or(0.0, |area| self.input.pointer.0 - area.x);
+                self.input.drag = Some(Drag::EditorSideways { grab });
+            }
+            Control::EditorButton(_) => self.input.focus = Some(Control::EditorText),
             Control::AssetHit(index) => {
                 self.select_asset(index);
                 if double {
@@ -194,13 +209,13 @@ impl Application {
                     self.request_redraw();
                     return;
                 }
-                let root = self
-                    .rows()
-                    .get(index)
-                    .is_some_and(|row| row.kind == NodeKind::Root);
+                let row = self.rows().get(index).cloned();
+                let root = row.as_ref().is_some_and(|row| row.kind == NodeKind::Root);
                 self.select_row(Some(index));
-                if root || double {
-                    self.toggle_row(index, None);
+                match row {
+                    Some(row) if double && editable(&row) => self.edit_file(row.path),
+                    _ if root || double => self.toggle_row(index, None),
+                    _ => {}
                 }
             }
             Control::TreeToggle(index) => {
@@ -351,6 +366,7 @@ impl Application {
             }
             Control::NewLines => self.follow_bottom(),
             Control::CardButton(button) => self.card_button(button),
+            Control::EditorButton(button) => self.editor_button(button),
             Control::Scrim => {
                 self.close_card();
             }
@@ -424,6 +440,11 @@ impl Application {
 
     pub(super) fn context_press(&mut self) {
         if self.overlay.card.is_some() {
+            if self.editing_file()
+                && self.control_at(self.input.pointer) == Some(Control::EditorText)
+            {
+                self.editor_menu();
+            }
             return;
         }
         if self.overlay.menu.is_some() {
@@ -479,6 +500,9 @@ impl Application {
             Some(Drag::LogHorizontal { grab }) => self.drag_log_horizontal(grab),
             Some(Drag::LogSelect) => self.log_drag(),
             Some(Drag::AssetScroll { grab }) => self.drag_assets(grab),
+            Some(Drag::EditorSelect) => self.editor_drag(),
+            Some(Drag::EditorScroll { grab }) => self.drag_editor_scroll(grab, false),
+            Some(Drag::EditorSideways { grab }) => self.drag_editor_scroll(grab, true),
             Some(Drag::Slider(slider)) => self.slide(slider),
             Some(Drag::Field(control)) => {
                 let Some(area) = self.area_of(control) else {
@@ -509,6 +533,9 @@ impl Application {
     pub(super) fn wheel(&mut self, pixels: f32) {
         if matches!(self.overlay.card, Some(Card::Assets(_))) && !self.overlay.card_closing {
             return self.scroll_assets(pixels);
+        }
+        if self.editing_file() && self.overlay.menu.is_none() {
+            return self.scroll_editor(pixels);
         }
         if self.overlay.card.is_some() || self.overlay.menu.is_some() {
             return;

@@ -71,6 +71,15 @@ impl CardButton {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum EditorButton {
+    Save,
+    Close,
+    Discard,
+    SaveAndClose,
+    Keep,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Control {
     Preferences,
     Tools,
@@ -140,6 +149,10 @@ pub enum Control {
     AssetDownload,
     AssetPick,
     AssetOpen,
+    EditorText,
+    EditorScroll,
+    EditorSideways,
+    EditorButton(EditorButton),
 }
 
 impl Control {
@@ -153,6 +166,10 @@ impl Control {
                 | Control::PromptField
                 | Control::AssetField
         )
+    }
+
+    pub fn takes_text(self) -> bool {
+        self.is_field() || self == Control::EditorText
     }
 
     pub fn hint(self) -> Option<&'static str> {
@@ -188,6 +205,10 @@ impl Control {
                 | Control::NewLines
                 | Control::AssetHit(_)
                 | Control::AssetScroll
+                | Control::EditorText
+                | Control::EditorScroll
+                | Control::EditorSideways
+                | Control::EditorButton(_)
         )
     }
 }

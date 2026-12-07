@@ -1,6 +1,8 @@
+use super::editor_view::editable;
 use super::widgets::{Area, MenuItem, Tween};
 use super::{AppEvent, Application, Card, Control, Purpose, set_clipboard, theme};
 use crate::actions;
+use crate::editors;
 use crate::game::Game;
 use crate::platform;
 use crate::tree::{NodeKind, Row};
@@ -16,6 +18,7 @@ pub enum MenuKind {
     Tree(usize),
     Log,
     Kinds,
+    Editor,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,6 +28,7 @@ pub enum MenuAction {
     Tree(TreeAction),
     Log(LogAction),
     AssetKind(usize),
+    Editor(EditorAction),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,7 +51,9 @@ pub enum TreeAction {
     Tool(ZoneTool),
     CopyName,
     Reveal,
-    Edit,
+    EditFile,
+    OpenIn(usize),
+    OpenDefault,
     Delete,
 }
 
@@ -59,6 +65,14 @@ pub enum LogAction {
     OpenFile,
     OpenFolder,
     Clear,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EditorAction {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
 }
 
 pub type MenuEntry = (MenuAction, MenuItem);
@@ -91,6 +105,30 @@ fn tool_entry(action: ToolAction, item: MenuItem) -> MenuEntry {
 
 fn tree_entry(action: TreeAction, item: MenuItem) -> MenuEntry {
     (MenuAction::Tree(action), item)
+}
+
+fn file_entries(separated: bool) -> Vec<MenuEntry> {
+    let edit = MenuItem::new("Edit file");
+    let mut entries = vec![tree_entry(
+        TreeAction::EditFile,
+        if separated { edit.separated() } else { edit },
+    )];
+    entries.extend(
+        editors::installed()
+            .iter()
+            .enumerate()
+            .map(|(index, external)| {
+                tree_entry(
+                    TreeAction::OpenIn(index),
+                    MenuItem::new(format!("Open in {}", external.name)),
+                )
+            }),
+    );
+    entries.push(tree_entry(
+        TreeAction::OpenDefault,
+        MenuItem::new("Open in default app"),
+    ));
+    entries
 }
 
 fn log_entry(action: LogAction, item: MenuItem) -> MenuEntry {
@@ -261,6 +299,7 @@ impl Application {
             (MenuAction::Tree(_), _) => {}
             (MenuAction::Log(action), _) => self.choose_log_action(action),
             (MenuAction::AssetKind(kind), _) => self.pick_kind(Some(kind)),
+            (MenuAction::Editor(action), _) => self.editor_action(action),
         }
         self.request_redraw();
     }
@@ -288,10 +327,6 @@ impl Application {
                         MenuItem::new("Compile reflections").enabled(allowed(Control::Reflections)),
                     ));
                 }
-                entries.push(tree_entry(
-                    TreeAction::Edit,
-                    MenuItem::new("Edit").separated(),
-                ));
             }
             NodeKind::Zone | NodeKind::Usermap => {
                 let export = if self.target == self.tab {
@@ -317,15 +352,21 @@ impl Application {
             }
             _ => {}
         }
-        if !entries.is_empty() {
+        if editable(row) {
+            let first = !entries.is_empty();
+            entries.extend(file_entries(first));
+        }
+        if row.kind.names_zone() {
             entries.push(tree_entry(
                 TreeAction::CopyName,
                 MenuItem::new("Copy name").separated(),
             ));
         }
+        let reveal = MenuItem::new("Open in File Explorer");
+        let apart = !entries.is_empty() && !row.kind.names_zone();
         entries.push(tree_entry(
             TreeAction::Reveal,
-            MenuItem::new("Open in File Explorer"),
+            if apart { reveal.separated() } else { reveal },
         ));
         if row.kind == NodeKind::Source {
             entries.push(tree_entry(
@@ -354,7 +395,13 @@ impl Application {
             }
             TreeAction::CopyName => set_clipboard(&self.tree.info.zone),
             TreeAction::Reveal => platform::reveal(&row.path),
-            TreeAction::Edit => platform::open(&row.path),
+            TreeAction::EditFile => self.edit_file(row.path),
+            TreeAction::OpenIn(index) => {
+                if let Some(external) = editors::installed().get(index) {
+                    platform::open_with(&external.program, &row.path);
+                }
+            }
+            TreeAction::OpenDefault => platform::open(&row.path),
             TreeAction::Delete => self.open_card(Card::Delete {
                 name: row.label,
                 path: row.path,
