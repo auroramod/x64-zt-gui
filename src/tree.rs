@@ -99,7 +99,11 @@ fn push_sources(root: &Path, rows: &mut Vec<Row>) {
         return;
     }
     rows.push(Row::new(0, NodeKind::Root, sources));
-    rows.extend(files.into_iter().map(|path| Row::new(1, NodeKind::Source, path)));
+    rows.extend(
+        files
+            .into_iter()
+            .map(|path| Row::new(1, NodeKind::Source, path)),
+    );
 }
 
 fn push_zones(game: Game, root: &Path, casc: CascListing, rows: &mut Vec<Row>) {

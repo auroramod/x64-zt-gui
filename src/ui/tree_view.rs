@@ -116,10 +116,11 @@ impl Application {
         let base = self.folder.clone();
         self.worker(move || {
             let casc = match casc {
-                crate::tree::CascListing::Pending => {
-                    crate::casc::cached(&base, game.name(), &root)
-                        .map_or(crate::tree::CascListing::Pending, crate::tree::CascListing::Listed)
-                }
+                crate::tree::CascListing::Pending => crate::casc::cached(&base, game.name(), &root)
+                    .map_or(
+                        crate::tree::CascListing::Pending,
+                        crate::tree::CascListing::Listed,
+                    ),
                 listing => listing,
             };
             AppEvent::Tree {
@@ -182,8 +183,7 @@ impl Application {
         }
         let client = actions::client::for_game(self.tab);
         if client.is_some() && matches!(row.kind, NodeKind::Source | NodeKind::Usermap) {
-            if let (Some(client), Some(root)) = (client, self.settings.game_folder(self.tab))
-            {
+            if let (Some(client), Some(root)) = (client, self.settings.game_folder(self.tab)) {
                 info.is_map =
                     crate::zone::has_map_entities(&root, &zone) || row.kind == NodeKind::Usermap;
                 info.is_map_load = crate::zone::is_load_zone(&zone);

@@ -127,8 +127,11 @@ impl Default for Settings {
 }
 
 pub const BACKDROP_SPEED: (f32, f32, f32) = (BACKDROP_SPEED_RANGE.0, BACKDROP_SPEED_RANGE.1, 0.25);
-pub const BACKDROP_BRIGHTNESS: (f32, f32, f32) =
-    (BACKDROP_BRIGHTNESS_RANGE.0, BACKDROP_BRIGHTNESS_RANGE.1, 0.1);
+pub const BACKDROP_BRIGHTNESS: (f32, f32, f32) = (
+    BACKDROP_BRIGHTNESS_RANGE.0,
+    BACKDROP_BRIGHTNESS_RANGE.1,
+    0.1,
+);
 
 impl Settings {
     pub fn from_json(text: &str) -> Settings {
@@ -148,7 +151,8 @@ impl Settings {
     }
 
     pub fn set_path(&mut self, game: Game, path: String) {
-        self.paths.insert(game.name().to_string(), game_root(game, path));
+        self.paths
+            .insert(game.name().to_string(), game_root(game, path));
     }
 
     pub fn game_folder(&self, game: Game) -> Option<PathBuf> {

@@ -1,7 +1,7 @@
 use crate::platform::{self, WithoutConsoleWindow};
 use crate::zone;
-use std::io::Read;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
 use std::time::{Duration, Instant};

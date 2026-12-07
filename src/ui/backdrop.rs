@@ -619,8 +619,7 @@ impl Backdrop {
         let mut color = lerp(scene.day_top, scene.day_horizon, py * py * (1.6 - 0.6 * py));
         let wisp = 0.5
             + 0.5
-                * (px * 2.6 + scene.time * 0.05 + 1.4 * (py * 3.7 - scene.time * 0.03).sin())
-                    .sin();
+                * (px * 2.6 + scene.time * 0.05 + 1.4 * (py * 3.7 - scene.time * 0.03).sin()).sin();
         let wisp = wisp * wisp * (0.35 + 0.65 * py);
         let tint = lerp(palette.blobs[0], palette.blobs[3], px / scene.aspect);
         color = if scene.day {
@@ -866,8 +865,9 @@ fn compose_pixel(
     let high = |value: u16, factor: u16| ((value as u32 * factor as u32) >> 16) as u16;
     let keep = 255 - pixel[3] as u16;
     let channel = |c: usize, p: u8| {
-        let field =
-            (high(upper[c], upper_weight) + high(lower[c], lower_weight)).saturating_add(dither) >> 8;
+        let field = (high(upper[c], upper_weight) + high(lower[c], lower_weight))
+            .saturating_add(dither)
+            >> 8;
         (p as u32 + high(field * keep + 128, 257) as u32).min(255)
     };
     channel(2, pixel[0]) << 16 | channel(1, pixel[1]) << 8 | channel(0, pixel[2])
@@ -979,11 +979,11 @@ unsafe fn compose_row_avx2(
     for step in 0..steps {
         let x = step * 8;
         unsafe {
-            let load =
-                |row: &[[u16; 4]], x: usize| _mm256_loadu_si256(row.as_ptr().add(x) as *const __m256i);
-            let first_pixels = _mm256_cvtepu8_epi16(_mm_loadu_si128(
-                row_in.as_ptr().add(x * 4) as *const __m128i
-            ));
+            let load = |row: &[[u16; 4]], x: usize| {
+                _mm256_loadu_si256(row.as_ptr().add(x) as *const __m256i)
+            };
+            let first_pixels =
+                _mm256_cvtepu8_epi16(_mm_loadu_si128(row_in.as_ptr().add(x * 4) as *const __m128i));
             let second_pixels = _mm256_cvtepu8_epi16(_mm_loadu_si128(
                 row_in.as_ptr().add(x * 4 + 16) as *const __m128i,
             ));

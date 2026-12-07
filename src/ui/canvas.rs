@@ -194,7 +194,13 @@ pub fn fill_rounded_image(
         ..Paint::default()
     };
     if let Some(path) = rounded_rect_path(x, y, w, h, radius) {
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
 }
 

@@ -770,7 +770,14 @@ impl Application {
         let y = inner.y + inner.h * 0.42 - line_h / 2.0;
         let x = (inner.x + (inner.w - lead_w - dots_w - count_w) / 2.0).round();
         let ink = theme::ink_secondary();
-        c.label(lead, Area::new(x, y, lead_w, line_h), size, Weight::Regular, ink, Align::Left);
+        c.label(
+            lead,
+            Area::new(x, y, lead_w, line_h),
+            size,
+            Weight::Regular,
+            ink,
+            Align::Left,
+        );
         c.label(
             &dots,
             Area::new(x + lead_w, y, dots_w, line_h),
@@ -962,15 +969,9 @@ impl Application {
                 0.0
             },
         );
-        if let Some(handle) = widgets::scrollbar(
-            c,
-            track,
-            card.content(row_h),
-            inner.h,
-            offset,
-            hover,
-            false,
-        ) {
+        if let Some(handle) =
+            widgets::scrollbar(c, track, card.content(row_h), inner.h, offset, hover, false)
+        {
             self.regions.overlay.push((handle, Control::AssetScroll));
         }
     }

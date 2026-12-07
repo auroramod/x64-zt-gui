@@ -282,10 +282,7 @@ struct Regions {
     overlay: Vec<(Area, Control)>,
 }
 
-type BackdropPreviews = (
-    (backdrop::Theme, usize, usize),
-    Rc<Vec<Option<Pixmap>>>,
-);
+type BackdropPreviews = ((backdrop::Theme, usize, usize), Rc<Vec<Option<Pixmap>>>);
 
 pub struct Application {
     proxy: Mutex<EventLoopProxy<AppEvent>>,
@@ -317,6 +314,7 @@ pub struct Application {
     dirty: Dirty,
     shown_second: u64,
     tab_icons: Vec<(Game, u32, bool, Rc<Pixmap>)>,
+    tab_glows: Vec<(Game, u32, bool, Rc<Pixmap>)>,
 }
 
 impl Application {
@@ -429,6 +427,7 @@ impl Application {
             },
             shown_second: 0,
             tab_icons: Vec::new(),
+            tab_glows: Vec::new(),
         };
         application.apply_appearance(application.settings.appearance());
         application.exe = crate::zonetool::locate(&application.settings);

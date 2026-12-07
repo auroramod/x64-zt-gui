@@ -890,29 +890,19 @@ pub fn combo(c: &mut Canvas, area: Area, label: &str, look: Look, open: bool) {
 pub struct TabLook<'a> {
     pub label: &'a str,
     pub icon: Option<&'a Pixmap>,
+    pub glow: Option<&'a Pixmap>,
     pub selected: f32,
     pub hover: f32,
     pub dimmed: bool,
     pub focused: bool,
 }
 
-pub const TAB_ICON: f32 = 46.0;
+pub const TAB_ICON: f32 = 50.0;
 pub const TAB_TEXT: f32 = 15.0;
 pub const TAB_WIDTH: f32 = 68.0;
 
 pub fn tab(c: &mut Canvas, area: Area, look: TabLook) {
     let radius = c.px(theme::RADIUS);
-    if look.hover > 0.0 {
-        canvas::fill_rounded_rect(
-            &mut c.pixmap,
-            area.x,
-            area.y,
-            area.w,
-            area.h,
-            radius,
-            theme::with_alpha(theme::surface(Level::RowHover), look.hover),
-        );
-    }
     if look.focused {
         canvas::stroke_rounded_rect(
             &mut c.pixmap,
@@ -943,12 +933,29 @@ pub fn tab(c: &mut Canvas, area: Area, look: TabLook) {
         let size = icon.width() as f32;
         let x = (body.x + (body.w - size) / 2.0).round();
         let y = (body.y + (body.h - size) / 2.0).round();
+        let lit = look.selected.max(look.hover * 0.8);
         let opacity = if look.dimmed {
             0.28 + 0.2 * look.hover
         } else {
-            let idle = if theme::plain() { 0.85 } else { 0.55 };
-            idle + (1.0 - idle) * look.selected.max(look.hover * 0.8)
+            let idle = if theme::plain() { 0.85 } else { 0.65 };
+            idle + (1.0 - idle) * lit
         };
+        if let Some(glow) = look
+            .glow
+            .filter(|_| !look.dimmed && !theme::plain() && lit > 0.0)
+        {
+            let side = glow.width() as f32;
+            let offset = ((side - size) / 2.0).round();
+            canvas::draw_image(
+                &mut c.pixmap,
+                glow,
+                x - offset,
+                y - offset,
+                side,
+                side,
+                0.9 * lit,
+            );
+        }
         canvas::draw_image(&mut c.pixmap, icon, x, y, size, size, opacity);
         return;
     }

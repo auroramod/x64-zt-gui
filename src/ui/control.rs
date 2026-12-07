@@ -1,9 +1,9 @@
-use super::settings_card::{self, Section};
 use super::backdrop::{Colors, Style};
+use super::settings_card::{self, Section};
 use super::theme::{self, Accent, Mode, TextSize};
-use crate::settings::{self, Settings};
 use crate::game::Game;
 use crate::settings::Threads;
+use crate::settings::{self, Settings};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Switch {

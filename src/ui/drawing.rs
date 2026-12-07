@@ -145,19 +145,21 @@ impl Application {
             .min(((area.w - gap * (count - 1.0)) / count).floor());
         let size = c
             .px(widgets::TAB_ICON)
-            .min((width * 0.8).min(width - c.px(6.0)))
+            .min((width * 0.86).min(width - c.px(4.0)))
             .round()
             .max(1.0) as u32;
         let mut x = area.x;
         for game in tabs {
             let control = Control::Tab(game);
             let icon = self.tab_icon(game, size);
+            let glow = self.tab_glow(game, size);
             let tab = Area::new(x, area.y, width, area.h);
             let selected = self.eased(control, if game == self.tab { 1.0 } else { 0.0 });
             let dimmed = self.folder_set(game).is_err();
             let look = TabLook {
                 label: game.label(),
                 icon: icon.as_deref(),
+                glow: glow.as_deref(),
                 selected,
                 hover: self.hover_amount(control),
                 dimmed,
@@ -207,6 +209,23 @@ impl Application {
         let icon = std::rc::Rc::new(icon);
         self.tab_icons.push((game, size, light, icon.clone()));
         Some(icon)
+    }
+
+    fn tab_glow(&mut self, game: Game, size: u32) -> Option<std::rc::Rc<Pixmap>> {
+        let light = theme::plain();
+        if let Some((.., glow)) = self
+            .tab_glows
+            .iter()
+            .find(|(g, s, i, _)| *g == game && *s == size && *i == light)
+        {
+            return Some(glow.clone());
+        }
+        let icon = self.tab_icon(game, size)?;
+        let glow = std::rc::Rc::new(blurred(&icon, (size / 7).max(2))?);
+        self.tab_glows
+            .retain(|(g, s, i, _)| *g != game || (*s == size && *i == light));
+        self.tab_glows.push((game, size, light, glow.clone()));
+        Some(glow)
     }
 
     fn draw_tree(&mut self, c: &mut Canvas, area: Area) {
@@ -849,6 +868,66 @@ impl Application {
         let start = self.regions.overlay.len() - buttons.len();
         self.regions.overlay[start..].reverse();
     }
+}
+
+fn blurred(icon: &Pixmap, radius: u32) -> Option<Pixmap> {
+    let pad = radius * 2;
+    let (w, h) = (icon.width() + pad * 2, icon.height() + pad * 2);
+    let mut glow = Pixmap::new(w, h)?;
+    let (w, h, r) = (w as usize, h as usize, radius as usize);
+    let mut a: Vec<u32> = vec![0; w * h * 4];
+    for (row, line) in icon
+        .data()
+        .chunks_exact(icon.width() as usize * 4)
+        .enumerate()
+    {
+        let start = ((row + pad as usize) * w + pad as usize) * 4;
+        for (i, value) in line.iter().enumerate() {
+            a[start + i] = *value as u32;
+        }
+    }
+    let mut b = vec![0u32; a.len()];
+    let span = (r * 2 + 1) as u32;
+    for _ in 0..2 {
+        for y in 0..h {
+            for ch in 0..4 {
+                let mut sum = 0u32;
+                for x in 0..=r.min(w - 1) {
+                    sum += a[(y * w + x) * 4 + ch];
+                }
+                for x in 0..w {
+                    b[(y * w + x) * 4 + ch] = sum / span;
+                    if x + r + 1 < w {
+                        sum += a[(y * w + x + r + 1) * 4 + ch];
+                    }
+                    if x >= r {
+                        sum -= a[(y * w + x - r) * 4 + ch];
+                    }
+                }
+            }
+        }
+        for x in 0..w {
+            for ch in 0..4 {
+                let mut sum = 0u32;
+                for y in 0..=r.min(h - 1) {
+                    sum += b[(y * w + x) * 4 + ch];
+                }
+                for y in 0..h {
+                    a[(y * w + x) * 4 + ch] = sum / span;
+                    if y + r + 1 < h {
+                        sum += b[((y + r + 1) * w + x) * 4 + ch];
+                    }
+                    if y >= r {
+                        sum -= b[((y - r) * w + x) * 4 + ch];
+                    }
+                }
+            }
+        }
+    }
+    for (out, value) in glow.data_mut().iter_mut().zip(&a) {
+        *out = (*value).min(255) as u8;
+    }
+    Some(glow)
 }
 
 fn light_icon(icon: &Pixmap) -> bool {
