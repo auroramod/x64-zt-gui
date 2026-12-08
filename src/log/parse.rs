@@ -116,6 +116,14 @@ impl<'a> Failure<'a> {
     }
 }
 
+pub fn unfinished_message(raw: &str) -> Option<&str> {
+    if !raw.starts_with(TAG_OPEN) {
+        return Some(raw);
+    }
+    let (_, message) = raw.split_once(TAG_END)?;
+    (!message.is_empty()).then_some(message)
+}
+
 fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
     text.get(..prefix.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(prefix))

@@ -116,7 +116,8 @@ impl Application {
             .as_ref()
             .and_then(|run| run.partial.as_ref())
             .filter(|(_, at)| at.elapsed() >= PARTIAL_AFTER)
-            .map(|(text, _)| text.clone());
+            .and_then(|(text, _)| crate::log::unfinished_message(text))
+            .map(str::to_string);
         if shown != self.log.provisional {
             self.log.provisional = shown;
             self.log.revision += 1;

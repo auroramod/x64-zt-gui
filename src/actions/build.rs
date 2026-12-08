@@ -7,6 +7,7 @@ use crate::platform;
 use crate::settings::Settings;
 use crate::zone;
 use crate::zonetool::{Command, Invocation};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -14,6 +15,10 @@ const IGNORE_ROW: &str = "ignore";
 const ASSET_LIST_SOURCES: [&str; 3] = ["zonetool_paths", zone::DUMP_FOLDER, zone::EXPORT_FOLDER];
 const OUTPUT_FOLDERS: [&str; 2] = [zone::ZONE_FOLDER, "output"];
 const MODIFIED_TIME_SLACK: Duration = Duration::from_secs(2);
+const MOD_MAPS_FOLDER: [&str; 3] = ["mods", "mw120r", "maps"];
+const MOD_MAP_COMPANION_PREFIXES: [&str; 4] = ["eng_", "srv_", "techsets_", "ww_"];
+const MOD_MAP_MANIFEST: &str = "map.json";
+const MAP_PREFIXES: [&str; 2] = ["mp_", "cp_"];
 
 pub fn build_zone(
     settings: &Settings,
@@ -23,13 +28,31 @@ pub fn build_zone(
 ) -> Result<Job, String> {
     let root = game_folder(settings, game)?;
     let title = format!("Build Zone {zone}");
-    let is_map =
-        game == Game::H1 && (zone::has_map_entities(&root, zone) || zone::is_load_zone(zone));
+    let uncompressed = game == Game::Iw8;
+    let placement = match game {
+        Game::H1
+            if settings.move_to_usermaps
+                && (zone::has_map_entities(&root, zone) || zone::is_load_zone(zone)) =>
+        {
+            Placement::Usermaps
+        }
+        Game::Iw8 if zone::has_map_entities(&root, zone) => Placement::ModMaps,
+        _ => Placement::Zone,
+    };
+    let companions: Vec<String> = if placement == Placement::ModMaps {
+        MOD_MAP_COMPANION_PREFIXES
+            .iter()
+            .map(|prefix| format!("{prefix}{zone}"))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let output = Output {
         root: root.clone(),
         zone: zone.to_string(),
+        companions: companions.clone(),
         built_after: SystemTime::now() - MODIFIED_TIME_SLACK,
-        moves_to_usermaps: is_map && settings.move_to_usermaps,
+        placement,
     };
     let lists = IgnoreLists {
         settings: settings.clone(),
@@ -38,22 +61,54 @@ pub fn build_zone(
         root: root.clone(),
         zone: zone.to_string(),
     };
-    let build = Invocation::new(settings, game, &root).arguments(Command::BuildZone {
-        zone,
-        uncompressed: false,
-    });
-    let steps = vec![
+    let build =
+        Invocation::new(settings, game, &root).arguments(Command::BuildZone { zone, uncompressed });
+    let mut steps = vec![
         Step::planning("Prepare ignore lists", move |context| {
             Ok(lists.prepare(context))
         }),
         environment.run(title.clone(), build, &root),
-        Step::native("Place output", move |context| {
-            output.place(context)?;
-            context.after.refresh.push(game);
-            Ok(())
-        }),
     ];
+    if !companions.is_empty() {
+        let (sources, missing) = (root.clone(), companions.clone());
+        steps.push(Step::native("Prepare companion zones", move |context| {
+            create_empty_sources(context, &sources, &missing)
+        }));
+    }
+    let invocation = Invocation::new(settings, game, &root);
+    steps.extend(companions.iter().map(|companion| {
+        let arguments = invocation.arguments(Command::BuildZone {
+            zone: companion,
+            uncompressed,
+        });
+        environment.run(format!("Build {companion}"), arguments, &root)
+    }));
+    steps.push(Step::native("Place output", move |context| {
+        output.place(context)?;
+        context.after.refresh.push(game);
+        Ok(())
+    }));
     Ok(environment.job(settings, title, steps))
+}
+
+fn create_empty_sources(
+    context: &mut Context,
+    root: &Path,
+    zones: &[String],
+) -> Result<(), String> {
+    for zone in zones {
+        let csv = zone::source_csv(root, zone);
+        if csv.exists() {
+            continue;
+        }
+        std::fs::write(&csv, "")
+            .map_err(|error| format!("Could not write {}: {error}", platform::path_text(&csv)))?;
+        context.log(
+            Kind::Plain,
+            format!("Created empty {}", platform::path_text(&csv)),
+        );
+    }
+    Ok(())
 }
 
 struct IgnoreLists {
@@ -148,23 +203,43 @@ fn copy_asset_list(context: &mut Context, root: &Path, list_zone: &str) -> bool 
     true
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Zone,
+    Usermaps,
+    ModMaps,
+}
+
 struct Output {
     root: PathBuf,
     zone: String,
+    companions: Vec<String>,
     built_after: SystemTime,
-    moves_to_usermaps: bool,
+    placement: Placement,
+}
+
+#[derive(Serialize)]
+struct MapManifest<'a> {
+    id: &'a str,
+    title: String,
 }
 
 impl Output {
+    fn built_in(&self, fastfile: &str) -> Result<PathBuf, String> {
+        OUTPUT_FOLDERS
+            .iter()
+            .map(|folder| self.root.join(folder))
+            .find(|folder| self.is_fresh(&folder.join(fastfile)))
+            .ok_or_else(|| format!("No {fastfile} was written"))
+    }
+
     fn place(&self, context: &mut Context) -> Result<(), String> {
         let zone = &self.zone;
         let fastfile = zone::fastfile(zone);
-        let built_in = OUTPUT_FOLDERS
-            .iter()
-            .map(|folder| self.root.join(folder))
-            .find(|folder| self.is_fresh(&folder.join(&fastfile)))
-            .ok_or_else(|| format!("No {fastfile} was written"))?;
-        if self.moves_to_usermaps {
+        let built_in = self.built_in(&fastfile)?;
+        if self.placement == Placement::ModMaps {
+            self.move_to_mod_maps(context)?;
+        } else if self.placement == Placement::Usermaps {
             self.move_to_usermaps(&built_in)?;
             context.log(Kind::Plain, format!("Moved {zone} to usermaps"));
         } else if built_in.ends_with(zone::ZONE_FOLDER) {
@@ -209,6 +284,64 @@ impl Output {
         }
         disk::move_path(&built_in.join(&fastfile), &usermap.join(&fastfile)).map_err(failed)
     }
+
+    fn move_to_mod_maps(&self, context: &mut Context) -> Result<(), String> {
+        let zone = &self.zone;
+        let folder = MOD_MAPS_FOLDER
+            .iter()
+            .fold(self.root.clone(), |folder, part| folder.join(part))
+            .join(zone);
+        let failed = |error| {
+            format!(
+                "Failed to move {zone} to {}: {error}",
+                platform::path_text(&folder)
+            )
+        };
+        for built in std::iter::once(zone).chain(&self.companions) {
+            let fastfile = zone::fastfile(built);
+            let source = self.built_in(&fastfile)?.join(&fastfile);
+            disk::move_path(&source, &folder.join(&fastfile)).map_err(failed)?;
+        }
+        let manifest = folder.join(MOD_MAP_MANIFEST);
+        if !manifest.exists() {
+            let text = serde_json::to_string_pretty(&MapManifest {
+                id: zone,
+                title: map_title(zone),
+            })
+            .map_err(|error| error.to_string())?;
+            std::fs::write(&manifest, text).map_err(|error| {
+                format!(
+                    "Could not write {}: {error}",
+                    platform::path_text(&manifest)
+                )
+            })?;
+        }
+        let _ = std::fs::remove_dir(self.root.join(zone::ZONE_FOLDER));
+        context.log(
+            Kind::Plain,
+            format!("Installed {zone} to {}", platform::path_text(&folder)),
+        );
+        context.after.reveal = Some(folder);
+        Ok(())
+    }
+}
+
+fn map_title(zone: &str) -> String {
+    let name = MAP_PREFIXES
+        .iter()
+        .find_map(|prefix| zone.strip_prefix(prefix))
+        .unwrap_or(zone);
+    name.split('_')
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut letters = word.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn zone_folder_of(root: &Path, zone: &str) -> PathBuf {

@@ -3,7 +3,7 @@ mod parse;
 mod store;
 
 pub use lines::LineSplitter;
-pub use parse::{Line, Parser};
+pub use parse::{Line, Parser, unfinished_message};
 pub use store::{LineRef, LogStore};
 
 pub const LEVEL_COLUMNS: usize = 9;

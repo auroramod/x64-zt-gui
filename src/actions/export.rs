@@ -6,7 +6,7 @@ use crate::log::Kind;
 use crate::platform;
 use crate::settings::Settings;
 use crate::zone;
-use crate::zonetool::{Command, Invocation};
+use crate::zonetool::{Command, Invocation, ZoneTool};
 use std::path::{Path, PathBuf};
 
 pub fn export(
@@ -51,12 +51,49 @@ pub fn export(
             &target_root,
         ));
         let root = target_root.clone();
-        steps.push(Step::native("Move dump", move |context| {
-            if let Some(csv) = keep_dump(context, &root, &name, generates_csv)? {
-                context.after.select = Some((target, csv));
-            }
+        let generates_map_csv = generates_csv && writes_no_build_csv(source, target);
+        let generate = Invocation::new(settings, target, &target_root).arguments(Command::Tool {
+            tool: ZoneTool::GenerateCsv,
+            zone: &name,
+        });
+        let exe = environment.exe.clone();
+        steps.push(Step::planning("Move dump", move |context| {
+            move_dump(&root, &name)?;
             context.after.refresh.push(target);
-            Ok(())
+            if !generates_csv {
+                return Ok(Vec::new());
+            }
+            if !generates_map_csv || !zone::has_map_entities(&root, &name) {
+                if let Some(csv) = copy_csv(context, &root, &name)? {
+                    context.after.select = Some((target, csv));
+                }
+                return Ok(Vec::new());
+            }
+            context.log(
+                Kind::Plain,
+                format!(
+                    "The {} to {} converter writes no build CSV, generating {} from the export",
+                    source.label(),
+                    target.label(),
+                    zone::csv(&name)
+                ),
+            );
+            let selected = zone::source_csv(&root, &name);
+            Ok(vec![
+                Step::Run {
+                    title: format!("Generate CSV {name}"),
+                    exe,
+                    arguments: generate,
+                    working_directory: root.clone(),
+                },
+                Step::native("Select CSV", move |context| {
+                    if selected.is_file() {
+                        context.after.select = Some((target, selected));
+                    }
+                    context.after.refresh.push(target);
+                    Ok(())
+                }),
+            ])
         }));
     }
     let exports = platform::path_text(&target_root.join(zone::EXPORT_FOLDER));
@@ -100,21 +137,22 @@ fn reuse_last_dump(context: &mut Context, root: &Path, zone: &str) {
     }
 }
 
-fn keep_dump(
-    context: &mut Context,
-    root: &Path,
-    zone: &str,
-    generates_csv: bool,
-) -> Result<Option<PathBuf>, String> {
+fn writes_no_build_csv(source: Game, target: Game) -> bool {
+    target == Game::Iw7 && matches!(source, Game::Iw3 | Game::Iw4 | Game::Iw5)
+}
+
+fn move_dump(root: &Path, zone: &str) -> Result<(), String> {
     let dump = zone::dump_of(root, zone);
     if !dump.is_dir() {
         return Err(format!("zonetool wrote no {}", platform::path_text(&dump)));
     }
-    let export = zone::export_of(root, zone);
-    disk::move_path(&dump, &export)
-        .map_err(|error| format!("Failed to move the dump of {zone}: {error}"))?;
-    let dumped_csv = export.join(zone::csv(zone));
-    if !generates_csv || !dumped_csv.is_file() {
+    disk::move_path(&dump, &zone::export_of(root, zone))
+        .map_err(|error| format!("Failed to move the dump of {zone}: {error}"))
+}
+
+fn copy_csv(context: &mut Context, root: &Path, zone: &str) -> Result<Option<PathBuf>, String> {
+    let dumped_csv = zone::export_of(root, zone).join(zone::csv(zone));
+    if !dumped_csv.is_file() {
         return Ok(None);
     }
     let source_csv = zone::source_csv(root, zone);
