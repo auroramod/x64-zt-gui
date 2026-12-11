@@ -5,8 +5,10 @@ use crate::game::Game;
 use crate::tree::NodeKind;
 use crate::ui::canvas::{self, Align, Weight};
 use crate::ui::theme::{self, Level};
-use crate::ui::widgets::{self, Area, Canvas, FieldLook, Look, TabLook};
+use crate::ui::widgets::{self, Area, Canvas, FieldLook, Look, TabLook, Tween};
 use tiny_skia::Pixmap;
+
+const TAB_SCROLL_GAP: f32 = 4.0;
 
 impl Application {
     fn look(&self, control: Control) -> Look {
@@ -70,9 +72,11 @@ impl Application {
         let content_bottom = h - m;
         let splitter_h = c.px(theme::SPLITTER_HEIGHT);
         let status_h = c.px(theme::STATUS_HEIGHT);
+        let left_w = w - m * 2.0 - panel_w - s;
+        let tabs_h = self.tabs_height(c, left_w);
         let upper_min = self
             .panel_height(c)
-            .max(c.px(theme::TAB_HEIGHT) + c.px(theme::ROW_HEIGHT) * 4.0);
+            .max(tabs_h + c.px(theme::ROW_HEIGHT) * 4.0);
         let span = content_bottom - content_top;
         let lower_min = status_h + c.px(theme::LOG_ROW_HEIGHT) * 4.0 + c.px(16.0);
         let lower = (span * self.settings.log_split)
@@ -83,16 +87,12 @@ impl Application {
         self.layout.content_bottom = content_bottom;
         self.layout.upper_min = upper_min;
 
-        let left_w = w - m * 2.0 - panel_w - s;
-        self.draw_tabs(
-            c,
-            Area::new(m, content_top, left_w, c.px(theme::TAB_HEIGHT)),
-        );
+        self.draw_tabs(c, Area::new(m, content_top, left_w, tabs_h));
         let tree = Area::new(
             m,
-            content_top + c.px(theme::TAB_HEIGHT),
+            content_top + tabs_h,
             left_w,
-            upper_bottom - content_top - c.px(theme::TAB_HEIGHT),
+            upper_bottom - content_top - tabs_h,
         );
         self.draw_tree(c, tree);
         self.draw_panel(
@@ -136,24 +136,73 @@ impl Application {
         self.layout.log_region = Area::new(0.0, splitter.bottom(), w, h - splitter.bottom());
     }
 
-    fn draw_tabs(&mut self, c: &mut Canvas, area: Area) {
+    fn tabs_height(&self, c: &Canvas, width: f32) -> f32 {
+        let count = self.settings.shown_games(self.tab).count() as f32;
+        let mut h = c.px(theme::TAB_HEIGHT);
+        if count * c.px(widgets::TAB_WIDTH) > width + 0.5 {
+            h += c.px(theme::SCROLLBAR_WIDTH) + c.px(TAB_SCROLL_GAP);
+        }
+        h
+    }
+
+    fn draw_tabs(&mut self, c: &mut Canvas, strip: Area) {
         let tabs: Vec<Game> = self.settings.shown_games(self.tab).collect();
-        let gap = 0.0;
-        let count = tabs.len().max(1) as f32;
-        let width = c
-            .px(widgets::TAB_WIDTH)
-            .min(((area.w - gap * (count - 1.0)) / count).floor());
+        let width = c.px(widgets::TAB_WIDTH);
         let size = c
             .px(widgets::TAB_ICON)
-            .min((width * 0.86).min(width - c.px(4.0)))
+            .min(width - c.px(4.0))
             .round()
             .max(1.0) as u32;
-        let mut x = area.x;
+        let content = width * tabs.len() as f32;
+        let row = Area::new(strip.x, strip.y, strip.w, c.px(theme::TAB_HEIGHT));
+        let first_layout = self.layout.tabs.w <= 0.0;
+        self.layout.tabs = strip;
+        self.layout.tabs_content = content;
+        let most = (content - strip.w).max(0.0);
+        if self.motion.tab_scroll.target() > most {
+            self.motion.tab_scroll = Tween::settled(most);
+        }
+        if let Some(game) = self.motion.reveal_tab.take() {
+            if let Some(index) = tabs.iter().position(|shown| *shown == game) {
+                let left = index as f32 * width;
+                let right = left + width;
+                let margin = (width / 2.0).min(((strip.w - width) / 2.0).max(0.0));
+                let current = self.motion.tab_scroll.target();
+                let goal = if left - margin < current {
+                    left - margin
+                } else if right + margin > current + strip.w {
+                    right + margin - strip.w
+                } else {
+                    current
+                };
+                self.set_tab_scroll(goal, !first_layout);
+            }
+        }
+        let offset = self.motion.tab_scroll.value().round();
+        let overflow = most > 0.0;
+        let sides = if overflow {
+            let pad = size as f32;
+            let (top, tall) = (row.y - pad, row.h + pad * 2.0);
+            let right = strip.right();
+            [
+                c.snapshot(Area::new(0.0, top, strip.x, tall)),
+                c.snapshot(Area::new(right, top, c.pixmap.width() as f32 - right, tall)),
+            ]
+        } else {
+            [None, None]
+        };
+        let mut x = strip.x - offset;
         for game in tabs {
             let control = Control::Tab(game);
+            let tab = Area::new(x, row.y, width, row.h);
+            x += width;
+            let visible = tab.intersect(&row);
+            if visible.w <= 0.0 {
+                self.regions.main.push((visible, control));
+                continue;
+            }
             let icon = self.tab_icon(game, size);
             let glow = self.tab_glow(game, size);
-            let tab = Area::new(x, area.y, width, area.h);
             let selected = self.eased(control, if game == self.tab { 1.0 } else { 0.0 });
             let dimmed = self.folder_set(game).is_err();
             let look = TabLook {
@@ -165,9 +214,28 @@ impl Application {
                 dimmed,
                 focused: self.ring(control),
             };
+            c.text.set_clip(Some(row.clip()));
             widgets::tab(c, tab, look);
-            self.regions.main.push((tab, control));
-            x += width + gap;
+            c.text.set_clip(None);
+            self.regions.main.push((visible, control));
+        }
+        for side in sides.iter().flatten() {
+            c.restore(side);
+        }
+        if !overflow {
+            return;
+        }
+        let bar = c.px(theme::SCROLLBAR_WIDTH);
+        let track = Area::new(strip.x, row.bottom() + c.px(1.0), strip.w, bar);
+        let hover = self.hover_amount(Control::TabScroll).max(
+            if matches!(self.input.drag, Some(super::Drag::TabScroll { .. })) {
+                1.0
+            } else {
+                0.0
+            },
+        );
+        if let Some(handle) = widgets::scrollbar(c, track, content, strip.w, offset, hover, true) {
+            self.regions.main.push((handle, Control::TabScroll));
         }
     }
 

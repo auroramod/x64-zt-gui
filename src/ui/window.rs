@@ -469,13 +469,12 @@ impl ApplicationHandler<AppEvent> for Application {
                 ElementState::Released => self.release(),
             },
             WindowEvent::MouseWheel { delta, .. } => {
-                let pixels = match delta {
-                    MouseScrollDelta::LineDelta(_, lines) => {
-                        lines * self.px(theme::ROW_HEIGHT) * 3.0
-                    }
-                    MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                let step = self.px(theme::ROW_HEIGHT) * 3.0;
+                let (sideways, pixels) = match delta {
+                    MouseScrollDelta::LineDelta(across, lines) => (across * step, lines * step),
+                    MouseScrollDelta::PixelDelta(p) => (p.x as f32, p.y as f32),
                 };
-                self.wheel(pixels);
+                self.wheel(pixels, sideways);
             }
             WindowEvent::ModifiersChanged(modifiers) => self.input.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, .. } => self.handle_key(event),

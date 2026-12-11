@@ -2,8 +2,8 @@ use super::backdrop::{Colors, Style};
 use super::settings_card::{self, Section};
 use super::theme::{self, Accent, Mode, TextSize};
 use crate::game::Game;
-use crate::settings::{ImageSize, Threads};
 use crate::settings::{self, Settings};
+use crate::settings::{ImageSize, Threads};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Switch {
@@ -88,6 +88,7 @@ pub enum Control {
     TreeToggle(usize),
     TreeArea,
     TreeScroll,
+    TabScroll,
     SetFolder,
     Locate,
     Export,
@@ -196,6 +197,7 @@ impl Control {
             Control::TreeRow(_)
                 | Control::TreeToggle(_)
                 | Control::TreeScroll
+                | Control::TabScroll
                 | Control::Splitter
                 | Control::LogScroll
                 | Control::LogHorizontal

@@ -77,6 +77,10 @@ impl Canvas {
         Some(Snapshot { pixels, x, y })
     }
 
+    pub fn restore(&mut self, snapshot: &Snapshot) {
+        self.fade_over(snapshot, 0.0);
+    }
+
     pub fn fade_over(&mut self, snapshot: &Snapshot, opacity: f32) {
         if opacity >= 0.999 {
             return;

@@ -92,6 +92,7 @@ impl Application {
             || self.log_pane.scroll.running()
             || self.editor_scrolling()
             || self.motion.tab_fade.running()
+            || self.motion.tab_scroll.running()
             || self.motion.eases.iter().any(|(_, t)| t.running())
             || self
                 .motion

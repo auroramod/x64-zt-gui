@@ -237,6 +237,7 @@ impl Application {
             return;
         }
         self.tab = game;
+        self.motion.reveal_tab = Some(game);
         self.motion.tab_fade = Tween::settled(0.0);
         self.motion.tab_fade.toward(1.0, theme::CARD_IN);
         self.target = game;
@@ -251,6 +252,28 @@ impl Application {
         self.request_redraw();
     }
 
+    pub(super) fn set_tab_scroll(&mut self, goal: f32, ease: bool) {
+        let most = (self.layout.tabs_content - self.layout.tabs.w).max(0.0);
+        let goal = goal.clamp(0.0, most).round();
+        if ease {
+            self.motion.tab_scroll.toward(goal, theme::SCROLL_EASE);
+        } else {
+            self.motion.tab_scroll = Tween::settled(goal);
+        }
+        self.request_redraw();
+    }
+
+    pub(super) fn drag_tab_scroll(&mut self, grab: f32) {
+        let track = self.layout.tabs;
+        let content = self.layout.tabs_content;
+        let handle = (track.w * track.w / content.max(1.0))
+            .max(self.px(24.0))
+            .min(track.w);
+        let fraction =
+            ((self.input.pointer.0 - grab - track.x) / (track.w - handle).max(1.0)).clamp(0.0, 1.0);
+        self.set_tab_scroll(fraction * (content - track.w), false);
+    }
+
     pub(super) fn mark_row(&mut self, index: usize, range: bool) {
         let Some(row) = self.rows().get(index) else {
             return;
@@ -258,11 +281,10 @@ impl Application {
         if !row.kind.names_zone() {
             return self.select_row(Some(index));
         }
-        let anchor = self.tree.selected.filter(|&at| {
-            self.rows()
-                .get(at)
-                .is_some_and(|row| row.kind.names_zone())
-        });
+        let anchor = self
+            .tree
+            .selected
+            .filter(|&at| self.rows().get(at).is_some_and(|row| row.kind.names_zone()));
         if self.tree.marked.is_empty() {
             if let Some(at) = anchor {
                 self.tree.marked.push(self.rows()[at].path.clone());

@@ -160,7 +160,7 @@ impl SettingsCard {
 
     pub fn validate(&mut self) -> Result<(), (Control, String)> {
         for (game, edit) in &self.paths {
-            let text = edit.text.trim();
+            let text = clean_path(&edit.text);
             if !text.is_empty() && !std::path::Path::new(text).is_dir() {
                 self.section = Section::GameFolders;
                 return Err((
@@ -169,7 +169,7 @@ impl SettingsCard {
                 ));
             }
         }
-        let zonetool = self.zonetool.text.trim();
+        let zonetool = clean_path(&self.zonetool.text);
         if !zonetool.is_empty() && !std::path::Path::new(zonetool).exists() {
             self.section = Section::Zonetool;
             return Err((
@@ -183,9 +183,9 @@ impl SettingsCard {
     pub fn finish(&self) -> Settings {
         let mut settings = self.draft.clone();
         for (game, edit) in &self.paths {
-            settings.set_path(*game, edit.text.trim().to_string());
+            settings.set_path(*game, clean_path(&edit.text).to_string());
         }
-        settings.zonetool_path = self.zonetool.text.trim().to_string();
+        settings.zonetool_path = clean_path(&self.zonetool.text).to_string();
         settings
     }
 
@@ -194,7 +194,7 @@ impl SettingsCard {
             Control::OpenPath(game) => (Control::PathField(game), "Folder"),
             _ => (Control::ZonetoolField, "zonetool"),
         };
-        let text = self.edit(field).map_or("", |edit| edit.text.trim());
+        let text = self.edit(field).map_or("", |edit| clean_path(&edit.text));
         if text.is_empty() {
             return Err(format!("{name} not set"));
         }
@@ -206,7 +206,15 @@ impl SettingsCard {
     }
 }
 
+/// Trims whitespace and the quotes Explorer's "Copy as path" adds.
+fn clean_path(text: &str) -> &str {
+    text.trim().trim_matches('"').trim()
+}
+
 const ROW: f32 = 34.0;
+/// Extra room under a field whose path is invalid, so the message has its own line.
+const FAULT: f32 = 14.0;
+const FAULT_LINE: f32 = 16.0;
 const LABEL: f32 = 78.0;
 const SETTING: f32 = 38.0;
 const CHOICE: f32 = 216.0;
@@ -238,9 +246,14 @@ impl Application {
         let Some(super::Card::Settings(card)) = &self.overlay.card else {
             return Area::default();
         };
+        let fault = |zonetool: bool| match &card.invalid {
+            Some((Control::ZonetoolField, _)) if zonetool => c.px(FAULT),
+            Some((Control::PathField(_), _)) if !zonetool => c.px(FAULT),
+            _ => 0.0,
+        };
         let bodies = [
-            c.px(ROW) * card.paths.len() as f32,
-            c.px(SETTING) * (1 + 2 + SWITCHES.len()) as f32,
+            c.px(ROW) * card.paths.len() as f32 + fault(false),
+            c.px(SETTING) * (1 + 2 + SWITCHES.len()) as f32 + fault(true),
             c.px(SETTING) * appearance_rows(&card.draft) as f32 + backdrop_tiles_height(c),
             c.px(SETTING) * about_rows() as f32,
         ];
@@ -423,6 +436,7 @@ impl Application {
                 );
                 if let Some((_, message)) = invalid.as_ref().filter(|(c, _)| *c == control) {
                     fault_under = Some((field, message.clone()));
+                    y += c.px(FAULT);
                 }
                 y += row_h;
             }
@@ -579,6 +593,7 @@ impl Application {
                 .filter(|(c, _)| *c == Control::ZonetoolField)
             {
                 fault_under = Some((field, message.clone()));
+                y += c.px(FAULT);
             }
             y += setting_h;
             titled(c, y, "Threads", true, false);
@@ -621,7 +636,12 @@ impl Application {
             }
         }
         if let Some((field, message)) = fault_under {
-            let line = Area::new(field.x + c.px(2.0), field.bottom(), field.w, c.px(16.0));
+            let line = Area::new(
+                field.x + c.px(2.0),
+                field.bottom(),
+                field.w,
+                c.px(FAULT_LINE),
+            );
             c.label(
                 &message,
                 line,

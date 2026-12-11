@@ -97,6 +97,9 @@ impl Application {
             (Some(i), true) => (i + order.len() - 1) % order.len(),
         };
         self.input.focus = Some(order[next]);
+        if let Some(Control::Tab(game)) = self.input.focus {
+            self.motion.reveal_tab = Some(game);
+        }
         self.input.focus_visible = true;
         self.input.caret_since = Instant::now();
         if let Some(edit) = self.input.focus.and_then(|focused| self.field_mut(focused)) {

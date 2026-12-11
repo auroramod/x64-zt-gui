@@ -155,6 +155,7 @@ pub type Spot = (usize, usize);
 pub enum Drag {
     Splitter { start_y: f32, start_split: f32 },
     TreeScroll { grab: f32 },
+    TabScroll { grab: f32 },
     LogScroll { grab: f32 },
     LogHorizontal { grab: f32 },
     LogSelect,
@@ -168,6 +169,8 @@ pub enum Drag {
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Layout {
+    pub tabs: Area,
+    pub tabs_content: f32,
     pub tree: Area,
     pub tree_content: f32,
     pub log: Area,
@@ -270,6 +273,8 @@ struct Motion {
     transition: Option<(Snapshot, Tween)>,
     applied: Option<(Scheme, Accent, f32)>,
     tab_fade: Tween,
+    tab_scroll: Tween,
+    reveal_tab: Option<Game>,
     strip_at: Instant,
 }
 
@@ -426,6 +431,8 @@ impl Application {
                 transition: None,
                 applied: None,
                 tab_fade: Tween::settled(1.0),
+                tab_scroll: Tween::settled(0.0),
+                reveal_tab: None,
                 strip_at: now,
             },
             downloads: Downloads::default(),
@@ -444,6 +451,7 @@ impl Application {
             tab_icons: Vec::new(),
             tab_glows: Vec::new(),
         };
+        application.motion.reveal_tab = Some(application.tab);
         application.apply_appearance(application.settings.appearance());
         application.exe = crate::zonetool::locate(&application.settings);
         if application.first_run {

@@ -151,6 +151,12 @@ impl Application {
                     .map_or(0.0, |area| self.input.pointer.1 - area.y);
                 self.input.drag = Some(Drag::TreeScroll { grab });
             }
+            Control::TabScroll => {
+                let grab = self
+                    .area_of(control)
+                    .map_or(0.0, |area| self.input.pointer.0 - area.x);
+                self.input.drag = Some(Drag::TabScroll { grab });
+            }
             Control::LogScroll => {
                 let grab = self
                     .area_of(control)
@@ -506,6 +512,7 @@ impl Application {
                 .clamp(0.0, 1.0);
                 self.set_tree_scroll(fraction * (content - view), false);
             }
+            Some(Drag::TabScroll { grab }) => self.drag_tab_scroll(grab),
             Some(Drag::LogScroll { grab }) => self.drag_log_scroll(grab),
             Some(Drag::LogHorizontal { grab }) => self.drag_log_horizontal(grab),
             Some(Drag::LogSelect) => self.log_drag(),
@@ -540,7 +547,7 @@ impl Application {
         }
     }
 
-    pub(super) fn wheel(&mut self, pixels: f32) {
+    pub(super) fn wheel(&mut self, pixels: f32, sideways: f32) {
         if matches!(self.overlay.card, Some(Card::Assets(_))) && !self.overlay.card_closing {
             return self.scroll_assets(pixels);
         }
@@ -551,7 +558,15 @@ impl Application {
             return;
         }
         let point = self.input.pointer;
-        if self.layout.log.contains(point) {
+        if self.layout.tabs.contains(point) && self.layout.tabs_content > self.layout.tabs.w {
+            let amount = if pixels.abs() >= sideways.abs() {
+                pixels
+            } else {
+                sideways
+            };
+            let goal = self.motion.tab_scroll.target() - amount;
+            self.set_tab_scroll(goal, true);
+        } else if self.layout.log.contains(point) {
             self.scroll_log_by(-pixels);
         } else if self.layout.tree.contains(point) {
             let goal = self.tree.scroll.target() - pixels;
