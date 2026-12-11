@@ -320,7 +320,7 @@ impl Application {
             if bar.h <= 0.0 {
                 continue;
             }
-            let selected = self.tree.selected == Some(index);
+            let selected = self.tree.selected == Some(index) || self.is_marked(&row);
             if selected {
                 canvas::fill_rounded_gradient(
                     &mut c.pixmap,

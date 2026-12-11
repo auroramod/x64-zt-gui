@@ -4,6 +4,7 @@ use crate::actions;
 use crate::game::Game;
 use crate::tree::{NodeKind, Row};
 use crate::zonetool::{Command, Invocation};
+use std::path::PathBuf;
 
 impl Application {
     pub fn rows(&self) -> &[Row] {
@@ -192,6 +193,7 @@ impl Application {
             }
         }
         info.zone = zone;
+        info.argument = row.argument();
         info
     }
 
@@ -239,6 +241,7 @@ impl Application {
         self.motion.tab_fade.toward(1.0, theme::CARD_IN);
         self.target = game;
         self.tree.selected = None;
+        self.tree.marked.clear();
         self.tree.info = SelectionInfo::default();
         self.tree.scroll = Tween::settled(0.0);
         self.reshow();
@@ -248,12 +251,84 @@ impl Application {
         self.request_redraw();
     }
 
+    pub(super) fn mark_row(&mut self, index: usize, range: bool) {
+        let Some(row) = self.rows().get(index) else {
+            return;
+        };
+        if !row.kind.names_zone() {
+            return self.select_row(Some(index));
+        }
+        let anchor = self.tree.selected.filter(|&at| {
+            self.rows()
+                .get(at)
+                .is_some_and(|row| row.kind.names_zone())
+        });
+        if self.tree.marked.is_empty() {
+            if let Some(at) = anchor {
+                self.tree.marked.push(self.rows()[at].path.clone());
+            }
+        }
+        if range {
+            let from = anchor.unwrap_or(index);
+            let span = from.min(index)..=from.max(index);
+            let paths: Vec<PathBuf> = self.rows()[span]
+                .iter()
+                .filter(|row| row.kind.names_zone())
+                .map(|row| row.path.clone())
+                .collect();
+            for path in paths {
+                if !self.tree.marked.contains(&path) {
+                    self.tree.marked.push(path);
+                }
+            }
+            self.tree.info = self.compute_info();
+            return self.request_redraw();
+        }
+        let path = self.rows()[index].path.clone();
+        if let Some(at) = self.tree.marked.iter().position(|kept| *kept == path) {
+            self.tree.marked.remove(at);
+        } else {
+            self.tree.marked.push(path);
+        }
+        self.select_row(Some(index));
+    }
+
+    pub fn is_marked(&self, row: &Row) -> bool {
+        self.tree.marked.contains(&row.path)
+    }
+
+    pub(super) fn bulk_zones(&self) -> Vec<String> {
+        let full = self
+            .tree
+            .loaded
+            .iter()
+            .find(|(g, _)| *g == self.tab)
+            .map_or(&[][..], |(_, rows)| rows.as_slice());
+        if !self.tree.marked.is_empty() {
+            return full
+                .iter()
+                .filter(|row| row.kind.names_zone() && self.tree.marked.contains(&row.path))
+                .map(Row::argument)
+                .collect();
+        }
+        let Some(row) = self.tree.selected.and_then(|index| self.rows().get(index)) else {
+            return Vec::new();
+        };
+        if !matches!(row.kind, NodeKind::Folder | NodeKind::Root) {
+            return Vec::new();
+        }
+        full.iter()
+            .filter(|zone| zone.loose && zone.path.starts_with(&row.path))
+            .map(Row::argument)
+            .collect()
+    }
+
     pub(super) fn selected_zone(&self) -> Option<String> {
         self.tree
             .info
             .kind
             .is_some_and(NodeKind::names_zone)
-            .then(|| self.tree.info.zone.clone())
+            .then(|| self.tree.info.argument.clone())
     }
 
     pub fn tree_offset(&self) -> f32 {

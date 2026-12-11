@@ -9,6 +9,8 @@ use crate::zone;
 use crate::zonetool::{Command, Invocation, ZoneTool};
 use std::path::{Path, PathBuf};
 
+const MOST_LISTED_NAMES: usize = 3;
+
 pub fn export(
     settings: &Settings,
     environment: &Environment,
@@ -21,11 +23,16 @@ pub fn export(
     let invocation =
         Invocation::new(settings, source, &source_root).converting_to(target, &target_root);
     let generates_csv = settings.generate_csv;
+    let bulk = zones.len() > 1;
     let names: Vec<String> = zones
         .iter()
         .map(|zone| zone::name_of(Path::new(zone)))
         .collect();
-    let listed = names.join(", ");
+    let listed = if names.len() > MOST_LISTED_NAMES {
+        format!("{} zones", names.len())
+    } else {
+        names.join(", ")
+    };
     let title = format!("Export {} {listed}", source.label());
     let destination = if source == target {
         "(dump only)".to_string()
@@ -64,7 +71,9 @@ pub fn export(
                 return Ok(Vec::new());
             }
             if !generates_map_csv || !zone::has_map_entities(&root, &name) {
-                if let Some(csv) = copy_csv(context, &root, &name)? {
+                if let Some(csv) = copy_csv(context, &root, &name)?
+                    && !bulk
+                {
                     context.after.select = Some((target, csv));
                 }
                 return Ok(Vec::new());
@@ -87,7 +96,7 @@ pub fn export(
                     working_directory: root.clone(),
                 },
                 Step::native("Select CSV", move |context| {
-                    if selected.is_file() {
+                    if selected.is_file() && !bulk {
                         context.after.select = Some((target, selected));
                     }
                     context.after.refresh.push(target);
@@ -96,11 +105,16 @@ pub fn export(
             ])
         }));
     }
-    let exports = platform::path_text(&target_root.join(zone::EXPORT_FOLDER));
-    steps.push(announce(
-        "Exported",
-        format!("Exported {listed} to {exports}"),
-    ));
+    let export_folder = target_root.join(zone::EXPORT_FOLDER);
+    let exports = platform::path_text(&export_folder);
+    let message = format!("Exported {listed} to {exports}");
+    steps.push(Step::native("Exported", move |context| {
+        context.log(Kind::Plain, message);
+        if bulk {
+            context.after.reveal = Some(export_folder);
+        }
+        Ok(())
+    }));
     Ok(environment.job(settings, title, steps))
 }
 

@@ -2,7 +2,7 @@ use super::control::Slider;
 use super::{Application, CardButton, Control, Switch};
 use crate::game::Game;
 use crate::settings::Settings;
-use crate::settings::Threads;
+use crate::settings::{ImageSize, Threads};
 use crate::ui::backdrop::{Backdrop, Colors, Style};
 use crate::ui::canvas::{self, Align, Weight};
 use crate::ui::text_edit::TextEdit;
@@ -34,6 +34,13 @@ const THREADS: [(Threads, &str); 3] = [
     (Threads::All, "All"),
     (Threads::Half, "Half"),
     (Threads::Single, "1"),
+];
+
+const IMAGE_SIZES: [(ImageSize, &str); 4] = [
+    (ImageSize::Full, "Full"),
+    (ImageSize::Large, "4096"),
+    (ImageSize::Medium, "2048"),
+    (ImageSize::Small, "1024"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
@@ -233,7 +240,7 @@ impl Application {
         };
         let bodies = [
             c.px(ROW) * card.paths.len() as f32,
-            c.px(SETTING) * (1 + 1 + SWITCHES.len()) as f32,
+            c.px(SETTING) * (1 + 2 + SWITCHES.len()) as f32,
             c.px(SETTING) * appearance_rows(&card.draft) as f32 + backdrop_tiles_height(c),
             c.px(SETTING) * about_rows() as f32,
         ];
@@ -582,6 +589,16 @@ impl Application {
                 &THREADS,
                 card.draft.threads,
                 Control::Threads,
+            );
+            y += setting_h;
+            titled(c, y, "Max image size", true, false);
+            self.choice(
+                c,
+                content,
+                y,
+                &IMAGE_SIZES,
+                card.draft.max_image_size,
+                Control::ImageSize,
             );
             y += setting_h;
             for (switch, label) in SWITCHES {

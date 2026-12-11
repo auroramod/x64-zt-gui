@@ -47,6 +47,49 @@ impl From<Threads> for u8 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
+pub enum ImageSize {
+    #[default]
+    Full,
+    Large,
+    Medium,
+    Small,
+}
+
+impl ImageSize {
+    pub const ALL: [ImageSize; 4] = [
+        ImageSize::Full,
+        ImageSize::Large,
+        ImageSize::Medium,
+        ImageSize::Small,
+    ];
+
+    pub fn pixels(self) -> Option<u32> {
+        match self {
+            ImageSize::Full => None,
+            ImageSize::Large => Some(4096),
+            ImageSize::Medium => Some(2048),
+            ImageSize::Small => Some(1024),
+        }
+    }
+}
+
+impl From<u8> for ImageSize {
+    fn from(stored: u8) -> ImageSize {
+        ImageSize::ALL
+            .get(usize::from(stored))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+impl From<ImageSize> for u8 {
+    fn from(size: ImageSize) -> u8 {
+        size as u8
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -64,6 +107,7 @@ pub struct Settings {
     pub streamed_images: bool,
     pub cast_files: bool,
     pub more_memory: bool,
+    pub max_image_size: ImageSize,
     pub generate_csv: bool,
     pub move_to_usermaps: bool,
     pub rebuild_after_reflections: bool,
@@ -104,6 +148,7 @@ impl Default for Settings {
             streamed_images: false,
             cast_files: false,
             more_memory: false,
+            max_image_size: ImageSize::Full,
             generate_csv: true,
             move_to_usermaps: true,
             rebuild_after_reflections: false,

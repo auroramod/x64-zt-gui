@@ -15,7 +15,6 @@ const IGNORE_ROW: &str = "ignore";
 const ASSET_LIST_SOURCES: [&str; 3] = ["zonetool_paths", zone::DUMP_FOLDER, zone::EXPORT_FOLDER];
 const OUTPUT_FOLDERS: [&str; 2] = [zone::ZONE_FOLDER, "output"];
 const MODIFIED_TIME_SLACK: Duration = Duration::from_secs(2);
-const MOD_MAPS_FOLDER: [&str; 3] = ["mods", "mw120r", "maps"];
 const MOD_MAP_COMPANION_PREFIXES: [&str; 4] = ["eng_", "srv_", "techsets_", "ww_"];
 const MOD_MAP_MANIFEST: &str = "map.json";
 const MAP_PREFIXES: [&str; 2] = ["mp_", "cp_"];
@@ -287,10 +286,7 @@ impl Output {
 
     fn move_to_mod_maps(&self, context: &mut Context) -> Result<(), String> {
         let zone = &self.zone;
-        let folder = MOD_MAPS_FOLDER
-            .iter()
-            .fold(self.root.clone(), |folder, part| folder.join(part))
-            .join(zone);
+        let folder = zone::mod_maps_of(&self.root).join(zone);
         let failed = |error| {
             format!(
                 "Failed to move {zone} to {}: {error}",

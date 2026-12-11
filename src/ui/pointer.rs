@@ -209,6 +209,11 @@ impl Application {
                     self.request_redraw();
                     return;
                 }
+                let modifiers = self.input.modifiers;
+                if modifiers.control_key() || modifiers.shift_key() {
+                    return self.mark_row(index, modifiers.shift_key());
+                }
+                self.tree.marked.clear();
                 let row = self.rows().get(index).cloned();
                 let root = row.as_ref().is_some_and(|row| row.kind == NodeKind::Root);
                 self.select_row(Some(index));
@@ -408,6 +413,11 @@ impl Application {
             Control::Threads(threads) => {
                 if let Some(Card::Settings(card)) = self.overlay.card.as_mut() {
                     card.draft.threads = threads;
+                }
+            }
+            Control::ImageSize(size) => {
+                if let Some(Card::Settings(card)) = self.overlay.card.as_mut() {
+                    card.draft.max_image_size = size;
                 }
             }
             Control::Scheme(mode) => self.edit_appearance(|draft| draft.set_mode(mode)),

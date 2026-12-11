@@ -2,7 +2,7 @@ use super::backdrop::{Colors, Style};
 use super::settings_card::{self, Section};
 use super::theme::{self, Accent, Mode, TextSize};
 use crate::game::Game;
-use crate::settings::Threads;
+use crate::settings::{ImageSize, Threads};
 use crate::settings::{self, Settings};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -128,6 +128,7 @@ pub enum Control {
     ZonetoolBrowse,
     ZonetoolOpen,
     Threads(Threads),
+    ImageSize(ImageSize),
     Scheme(Mode),
     Accent(Accent),
     TextSize(TextSize),

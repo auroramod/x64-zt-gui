@@ -41,6 +41,7 @@ pub struct Row {
     pub label: String,
     pub kind: NodeKind,
     pub path: PathBuf,
+    pub loose: bool,
 }
 
 impl Row {
@@ -50,6 +51,7 @@ impl Row {
             label: platform::file_name(&path),
             kind,
             path,
+            loose: false,
         }
     }
 
@@ -59,6 +61,7 @@ impl Row {
             label: label.into(),
             kind,
             path: path.to_path_buf(),
+            loose: false,
         }
     }
 
@@ -66,6 +69,14 @@ impl Row {
         match self.kind {
             NodeKind::Usermap => self.label.clone(),
             _ => zone::name_of(&self.path),
+        }
+    }
+
+    pub fn argument(&self) -> String {
+        if self.loose {
+            platform::path_text(&self.path)
+        } else {
+            self.zone()
         }
     }
 }
@@ -85,6 +96,9 @@ pub fn list(game: Game, root: &Path, casc: CascListing) -> Vec<Row> {
     push_zones(game, root, casc, &mut rows);
     if game == Game::H1 {
         push_usermaps(root, &mut rows);
+    }
+    if game == Game::Iw8 {
+        push_mod_maps(root, &mut rows);
     }
     rows
 }
@@ -161,6 +175,37 @@ fn push_usermaps(root: &Path, rows: &mut Vec<Row>) {
                 .into_iter()
                 .filter(|file| file.is_file())
                 .map(|file| Row::new(2, NodeKind::File, file)),
+        );
+    }
+}
+
+fn push_mod_maps(root: &Path, rows: &mut Vec<Row>) {
+    let maps = zone::mod_maps_of(root);
+    let folders: Vec<PathBuf> = disk::sorted_entries(&maps)
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .collect();
+    if folders.is_empty() {
+        return;
+    }
+    rows.push(Row::labeled(
+        0,
+        NodeKind::Root,
+        zone::MOD_MAPS_FOLDER.join("/"),
+        &maps,
+    ));
+    for folder in folders {
+        rows.push(Row::new(1, NodeKind::Folder, folder.clone()));
+        rows.extend(
+            disk::sorted_entries(&folder)
+                .into_iter()
+                .filter(|path| {
+                    path.is_file() && platform::has_extension(path, zone::FASTFILE_EXTENSION)
+                })
+                .map(|path| Row {
+                    loose: true,
+                    ..Row::new(2, NodeKind::Zone, path)
+                }),
         );
     }
 }

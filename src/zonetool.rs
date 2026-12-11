@@ -182,6 +182,9 @@ impl<'a> Invocation<'a> {
     fn push_target_path(&self, arguments: &mut Vec<String>) {
         if let Some((_, target_root)) = self.target {
             arguments.extend(["-target_path".into(), platform::path_text(target_root)]);
+            if let Some(size) = self.settings.max_image_size.pixels() {
+                arguments.extend(["-max_image_size".into(), size.to_string()]);
+            }
         }
     }
 

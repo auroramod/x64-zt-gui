@@ -134,6 +134,7 @@ pub enum AppEvent {
 #[derive(Clone, Default, Debug)]
 pub struct SelectionInfo {
     pub zone: String,
+    pub argument: String,
     pub kind: Option<NodeKind>,
     pub is_map: bool,
     pub is_map_load: bool,
@@ -222,6 +223,7 @@ struct TreeState {
     loading: Vec<Game>,
     casc: Vec<(Game, CascListing)>,
     selected: Option<usize>,
+    marked: Vec<PathBuf>,
     info: SelectionInfo,
     pending_select: Option<(Game, PathBuf)>,
     scroll: Tween,
@@ -381,6 +383,7 @@ impl Application {
                 loading: Vec::new(),
                 casc: Vec::new(),
                 selected: None,
+                marked: Vec::new(),
                 info: SelectionInfo::default(),
                 pending_select: None,
                 scroll: Tween::settled(0.0),

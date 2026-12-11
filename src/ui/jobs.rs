@@ -134,9 +134,11 @@ impl Application {
         let Some(environment) = self.environment() else {
             return;
         };
+        let bulk = self.bulk_zones();
         let sources = match (typed, self.tree.info.kind) {
             (Some(zone), _) => vec![zone],
-            (None, Some(NodeKind::Zone)) => vec![self.tree.info.zone.clone()],
+            (None, _) if !bulk.is_empty() => bulk,
+            (None, Some(NodeKind::Zone)) => vec![self.tree.info.argument.clone()],
             (None, Some(NodeKind::Usermap)) => {
                 let zone = self.tree.info.zone.clone();
                 let load = crate::zone::load_zone(&zone);

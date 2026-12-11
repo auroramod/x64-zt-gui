@@ -7,6 +7,7 @@ pub const EXPORT_FOLDER: &str = "zonetool";
 pub const USERMAP_FOLDER: &str = "usermaps";
 pub const ASSET_LIST_FOLDER: &str = "assetlist";
 pub const BUILD_CACHE_MARKER: &str = ".zonetool_cache";
+pub const MOD_MAPS_FOLDER: [&str; 3] = ["mods", "mw120r", "maps"];
 
 pub const FASTFILE_EXTENSION: &str = "ff";
 pub const PAK_EXTENSION: &str = "pak";
@@ -68,6 +69,12 @@ pub fn name_of(path: &Path) -> String {
     path.file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+pub fn mod_maps_of(root: &Path) -> PathBuf {
+    MOD_MAPS_FOLDER
+        .iter()
+        .fold(root.to_path_buf(), |folder, part| folder.join(part))
 }
 
 pub fn source_csv(root: &Path, zone: &str) -> PathBuf {
