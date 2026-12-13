@@ -5,6 +5,9 @@ use crate::log::{Filter, Kind, LEVEL_COLUMNS, LineRef};
 use crate::ui::canvas::{self, Align, Weight};
 use crate::ui::theme::{self, Level};
 use crate::ui::widgets::{self, Area, Canvas, FieldLook, Look, Tween};
+use std::time::Duration;
+
+const QUIET_AFTER: Duration = Duration::from_secs(10);
 
 fn char_range(text: &str, from: usize, to: usize) -> (usize, usize) {
     let mut start = text.len();
@@ -197,11 +200,20 @@ impl Application {
         }
         let gap = c.px(12.0);
         let time = self.run.as_ref().map(|_| job::elapsed_text(self.elapsed()));
+        let quiet = self
+            .run
+            .as_ref()
+            .map(|run| run.heard.elapsed())
+            .filter(|quiet| *quiet >= QUIET_AFTER)
+            .map(|quiet| format!("No output for {}", job::elapsed_text(quiet)));
         let time_w = time.as_ref().map_or(0.0, |stamp| {
             c.measure(stamp, theme::TEXT_SIZE, Weight::Regular) + gap
         });
+        let quiet_w = quiet.as_ref().map_or(0.0, |label| {
+            c.measure(label, theme::TEXT_SIZE, Weight::Regular) + gap
+        });
         if !text.is_empty() {
-            let room = (right - gap - x - time_w).max(c.px(60.0));
+            let room = (right - gap - x - time_w - quiet_w).max(c.px(60.0));
             let width = c.label(
                 &text,
                 Area::new(x, area.y, room, area.h),
@@ -219,6 +231,17 @@ impl Application {
                 theme::TEXT_SIZE,
                 Weight::Regular,
                 theme::ink_secondary(),
+                Align::Left,
+            );
+            x += time_w;
+        }
+        if let Some(quiet) = quiet {
+            c.label(
+                &quiet,
+                Area::new(x, area.y, (right - x).max(0.0), area.h),
+                theme::TEXT_SIZE,
+                Weight::Regular,
+                theme::warning(),
                 Align::Left,
             );
         }
@@ -396,8 +419,21 @@ impl Application {
                 .top_for_middle(y + row_h / 2.0, size, Weight::Mono)
                 .round();
             if sub == 0 {
+                if let Some(millis) = line.millis {
+                    let stamp = job::millis_text(millis);
+                    let right = self.log.time_columns().saturating_sub(2);
+                    c.text.draw_run(
+                        &mut c.pixmap,
+                        &stamp,
+                        column_x(right.saturating_sub(stamp.len())),
+                        top,
+                        size,
+                        Weight::Mono,
+                        theme::ink_disabled(),
+                    );
+                }
                 let word = line.kind.level();
-                if !word.is_empty() {
+                if !word.is_empty() && line.kind != Kind::Info {
                     let weight = if matches!(line.kind, Kind::Warning | Kind::Error) {
                         Weight::MonoBold
                     } else {
@@ -406,7 +442,7 @@ impl Application {
                     c.text.draw_run(
                         &mut c.pixmap,
                         word,
-                        column_x(0),
+                        column_x(self.log.time_columns()),
                         top,
                         size,
                         weight,
@@ -423,7 +459,7 @@ impl Application {
                     c.text.draw_run(
                         &mut c.pixmap,
                         &line.function[start..],
-                        column_x(LEVEL_COLUMNS),
+                        column_x(self.log.time_columns() + LEVEL_COLUMNS),
                         top,
                         size,
                         Weight::Mono,
@@ -472,7 +508,7 @@ impl Application {
                 c.text.draw_run(
                     &mut c.pixmap,
                     &partial,
-                    text.x + LEVEL_COLUMNS as f32 * advance - hscroll,
+                    text.x + (self.log.time_columns() + LEVEL_COLUMNS) as f32 * advance - hscroll,
                     top,
                     size,
                     Weight::Mono,

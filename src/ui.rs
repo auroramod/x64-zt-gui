@@ -146,6 +146,7 @@ pub struct Run {
     pub running: Option<Running>,
     pub step: String,
     pub started: Instant,
+    pub heard: Instant,
     pub partial: Option<(String, Instant)>,
 }
 

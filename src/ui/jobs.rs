@@ -46,6 +46,7 @@ impl Application {
         });
         self.run = Some(Run {
             started: running.started,
+            heard: running.started,
             running: Some(running),
             step: title,
             partial: None,
@@ -72,6 +73,9 @@ impl Application {
             self.log.push(line);
         }
         run.step = inbox.step.clone();
+        if added > 0 || inbox.partial != run.partial {
+            run.heard = Instant::now();
+        }
         run.partial = inbox.partial.clone();
         if inbox.log_file.is_some() {
             self.log_pane.file = inbox.log_file.clone();

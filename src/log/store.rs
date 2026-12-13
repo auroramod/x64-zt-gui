@@ -12,6 +12,19 @@ struct Entry {
     characters: u32,
     kind: Kind,
     repeat: u32,
+    millis: u32,
+}
+
+const NO_TIME: u32 = u32::MAX;
+const HISTORY_TIME: char = '@';
+
+fn time_width(millis: u32) -> usize {
+    match millis / 1000 {
+        36_000.. => 8,
+        3_600.. => 7,
+        600.. => 5,
+        _ => 4,
+    }
 }
 
 #[derive(Default)]
@@ -26,6 +39,7 @@ pub struct LineRef<'s> {
     pub message: &'s str,
     pub characters: usize,
     pub repeat: u32,
+    pub millis: Option<u32>,
 }
 
 impl LineRef<'_> {
@@ -59,6 +73,7 @@ pub struct LogStore {
     pub provisional: Option<String>,
     pub revision: u64,
     function_columns: usize,
+    time_columns: usize,
     wrap: Wrap,
 }
 
@@ -112,6 +127,7 @@ impl LogStore {
             provisional: None,
             revision: 0,
             function_columns: 0,
+            time_columns: 0,
             wrap: Wrap::default(),
         }
     }
@@ -165,6 +181,7 @@ impl LogStore {
             characters: line.message().chars().count() as u32,
             kind: line.kind,
             repeat: 1,
+            millis: line.millis.unwrap_or(NO_TIME),
         };
         chunk.text.push_str(&line.text);
         chunk.entries.push(entry);
@@ -172,6 +189,13 @@ impl LogStore {
         if function > self.function_columns && function <= FUNCTION_LIMIT {
             self.function_columns = function;
             self.wrap.ends.clear();
+        }
+        if let Some(millis) = line.millis {
+            let time = time_width(millis) + 2;
+            if time > self.time_columns {
+                self.time_columns = time;
+                self.wrap.ends.clear();
+            }
         }
         self.length += 1;
         if self.length > self.limit {
@@ -215,14 +239,19 @@ impl LogStore {
             message: &chunk.text[split..end],
             characters: entry.characters as usize,
             repeat: entry.repeat,
+            millis: (entry.millis != NO_TIME).then_some(entry.millis),
         }
+    }
+
+    pub fn time_columns(&self) -> usize {
+        self.time_columns
     }
 
     pub fn message_column(&self, line: &LineRef, columns: usize) -> usize {
         if matches!(line.kind, Kind::Step | Kind::Done | Kind::Failed) {
-            return 0;
+            return self.time_columns.min(columns / 2);
         }
-        let mut column = LEVEL_COLUMNS;
+        let mut column = self.time_columns + LEVEL_COLUMNS;
         if self.function_columns > 0 {
             column += self.function_columns + 2;
         }
@@ -231,7 +260,7 @@ impl LogStore {
 
     pub fn function_room(&self, line: &LineRef, columns: usize) -> usize {
         self.message_column(line, columns)
-            .saturating_sub(LEVEL_COLUMNS + 2)
+            .saturating_sub(self.time_columns + LEVEL_COLUMNS + 2)
     }
 
     fn rows_of(&self, line: &LineRef, columns: usize) -> u32 {
@@ -376,6 +405,9 @@ impl LogStore {
             let text = &chunk.text[entry.start as usize..(entry.start + entry.length) as usize];
             out.push(entry.kind.history_code());
             out.push_str(&format!("{} {} ", entry.function_length, entry.repeat));
+            if entry.millis != NO_TIME {
+                out.push_str(&format!("{HISTORY_TIME}{} ", entry.millis));
+            }
             out.extend(
                 text.chars()
                     .map(|character| if character == '\n' { ' ' } else { character }),
@@ -401,6 +433,11 @@ impl LogStore {
             else {
                 continue;
             };
+            let (millis, text) = text
+                .strip_prefix(HISTORY_TIME)
+                .and_then(|rest| rest.split_once(' '))
+                .and_then(|(millis, rest)| Some((Some(millis.parse::<u32>().ok()?), rest)))
+                .unwrap_or((None, text));
             if !text.is_char_boundary(function_length.min(text.len()))
                 || function_length > text.len()
             {
@@ -410,6 +447,7 @@ impl LogStore {
                 kind,
                 text: text.to_string(),
                 function_length,
+                millis,
             });
             if let Some(entry) = self
                 .chunks

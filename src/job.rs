@@ -149,30 +149,38 @@ impl Running {
 pub struct Context {
     shared: Arc<Shared>,
     log_file: Option<BufWriter<File>>,
+    started: Instant,
     pub after: After,
 }
 
 impl Context {
     pub fn log(&mut self, kind: Kind, text: impl Into<String>) {
-        let line = Line::new(kind, text);
-        self.write_to_file(format_args!("{}", line.message()));
+        let millis = self.millis();
+        let line = Line::new(kind, text).at(millis);
+        self.write_to_file(millis, format_args!("{}", line.message()));
         self.shared.inbox().lines.push(line);
         self.shared.wake();
     }
 
     fn log_output(&mut self, raw: &str, parser: &mut Parser) {
+        let millis = self.millis();
         let (line, hint) = parser.parse(raw);
-        self.write_to_file(format_args!("{raw}"));
-        self.shared.inbox().lines.push(line);
+        self.write_to_file(millis, format_args!("{raw}"));
+        self.shared.inbox().lines.push(line.at(millis));
         if let Some(hint) = hint {
-            self.write_to_file(format_args!("{HINT_INDENT}{}", hint.message()));
-            self.shared.inbox().lines.push(hint);
+            self.write_to_file(millis, format_args!("{HINT_INDENT}{}", hint.message()));
+            self.shared.inbox().lines.push(hint.at(millis));
         }
     }
 
-    fn write_to_file(&mut self, text: std::fmt::Arguments) {
+    fn millis(&self) -> u32 {
+        u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX - 1)
+    }
+
+    fn write_to_file(&mut self, millis: u32, text: std::fmt::Arguments) {
         if let Some(file) = self.log_file.as_mut() {
-            let _ = writeln!(file, "{text}");
+            let time = millis_text(millis);
+            let _ = writeln!(file, "[{time:>7}] {text}");
         }
     }
 
@@ -191,17 +199,15 @@ pub fn start(job: Job, wake: impl Fn() + Send + Sync + 'static) -> Running {
         process: Mutex::new(None),
     });
     let worker = shared.clone();
+    let started = Instant::now();
     std::thread::Builder::new()
         .name(WORKER_THREAD.into())
-        .spawn(move || run(job, worker))
+        .spawn(move || run(job, worker, started))
         .expect("job thread starts");
-    Running {
-        shared,
-        started: Instant::now(),
-    }
+    Running { shared, started }
 }
 
-fn run(job: Job, shared: Arc<Shared>) {
+fn run(job: Job, shared: Arc<Shared>, started: Instant) {
     let log_file = job
         .log_folder
         .as_deref()
@@ -209,9 +215,9 @@ fn run(job: Job, shared: Arc<Shared>) {
     let mut context = Context {
         shared: shared.clone(),
         log_file,
+        started,
         after: After::default(),
     };
-    let started = Instant::now();
     let outcome = run_steps(job.steps, &job.runner, &mut context);
     match outcome {
         Outcome::Done => context.log(
@@ -360,6 +366,10 @@ pub fn elapsed_text(elapsed: Duration) -> String {
     } else {
         format!("{minutes}:{seconds:02}")
     }
+}
+
+pub fn millis_text(millis: u32) -> String {
+    elapsed_text(Duration::from_millis(u64::from(millis)))
 }
 
 fn open_log_file(folder: &Path, title: &str, shared: &Shared) -> Option<BufWriter<File>> {

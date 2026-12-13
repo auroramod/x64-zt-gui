@@ -13,6 +13,7 @@ pub struct Line {
     pub kind: Kind,
     pub text: String,
     pub function_length: usize,
+    pub millis: Option<u32>,
 }
 
 impl Line {
@@ -21,6 +22,7 @@ impl Line {
             kind,
             text: message.into(),
             function_length: 0,
+            millis: None,
         }
     }
 
@@ -29,7 +31,13 @@ impl Line {
             kind,
             text: format!("{function}{message}"),
             function_length: function.len(),
+            millis: None,
         }
+    }
+
+    pub fn at(mut self, millis: u32) -> Line {
+        self.millis = Some(millis);
+        self
     }
 
     pub fn function(&self) -> &str {
