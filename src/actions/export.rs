@@ -52,9 +52,14 @@ pub fn export(
                 Ok(())
             }));
         }
+        let command = if dumps_map(source, target, &source_root, zone) {
+            Command::DumpMap { map: &name }
+        } else {
+            Command::DumpZone { zone }
+        };
         steps.push(environment.run(
             format!("Export {name}"),
-            invocation.arguments(Command::DumpZone { zone }),
+            invocation.arguments(command),
             &target_root,
         ));
         let root = target_root.clone();
@@ -149,6 +154,10 @@ fn reuse_last_dump(context: &mut Context, root: &Path, zone: &str) {
     if !dump.exists() && is_cached && disk::move_path(&export, &dump).is_ok() {
         context.log(Kind::Plain, format!("Reusing the last dump of {zone}"));
     }
+}
+
+fn dumps_map(source: Game, target: Game, root: &Path, zone: &str) -> bool {
+    source != target && source.info().dumps_maps && zone::has_load_zone(root, zone)
 }
 
 fn writes_no_build_csv(source: Game, target: Game) -> bool {

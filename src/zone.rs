@@ -44,6 +44,12 @@ pub fn is_load_zone(zone: &str) -> bool {
     zone.ends_with(LOAD_SUFFIX)
 }
 
+pub fn has_load_zone(root: &Path, zone: &str) -> bool {
+    let load = fastfile(&load_zone(&name_of(Path::new(zone))));
+    Path::new(zone).with_file_name(&load).is_file()
+        || root.join(ZONE_FOLDER).join(&load).is_file()
+}
+
 pub fn is_multiplayer(zone: &str) -> bool {
     zone.starts_with(MULTIPLAYER_PREFIX)
 }
