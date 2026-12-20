@@ -231,6 +231,17 @@ impl Game {
         }
     }
 
+    pub fn relay(self, target: Game) -> Option<Game> {
+        match (self, target) {
+            (Game::S1, Game::S2) => Some(Game::H1),
+            _ => None,
+        }
+    }
+
+    pub fn uses_usermaps(self) -> bool {
+        matches!(self, Game::H1 | Game::S2)
+    }
+
     pub fn export_targets(self) -> impl Iterator<Item = Game> {
         std::iter::once(self).chain(self.info().converts_to.iter().copied())
     }

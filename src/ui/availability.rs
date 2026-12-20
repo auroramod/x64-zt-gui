@@ -53,6 +53,12 @@ impl Application {
                 if self.target != game {
                     self.folder_set(self.target)?;
                 }
+                if let Some(relay) = game
+                    .relay(self.target)
+                    .filter(|_| self.settings.auto_convert)
+                {
+                    self.folder_set(relay)?;
+                }
                 Ok(())
             }
             Control::SetupDownload if self.downloads.zonetool => Err("Downloading".into()),
@@ -71,7 +77,7 @@ impl Application {
                 }
                 _ => Ok(()),
             },
-            Control::Target | Control::GenerateCsv => {
+            Control::Target | Control::GenerateCsv | Control::AutoConvert => {
                 idle()?;
                 self.folder_set(game)?;
                 if kind == Some(NodeKind::Source) {
@@ -88,6 +94,16 @@ impl Application {
                 zonetool()?;
                 if kind != Some(NodeKind::Source) {
                     return Err("Select a zone_source CSV".into());
+                }
+                Ok(())
+            }
+            Control::UsermapPreview => {
+                idle()?;
+                if !self.settings.move_to_usermaps {
+                    return Err("Move to Usermaps is off".into());
+                }
+                if !self.tree.info.is_map {
+                    return Err("Select a map CSV".into());
                 }
                 Ok(())
             }

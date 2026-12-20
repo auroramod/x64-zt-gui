@@ -115,6 +115,7 @@ impl Application {
             .find(|(g, _)| *g == game)
             .map_or(crate::tree::CascListing::Pending, |(_, view)| view.clone());
         let base = self.folder.clone();
+        let hide_transient = self.settings.hide_transient_zones;
         self.worker(move || {
             let casc = match casc {
                 crate::tree::CascListing::Pending => crate::casc::cached(&base, game.name(), &root)
@@ -126,7 +127,7 @@ impl Application {
             };
             AppEvent::Tree {
                 game,
-                rows: crate::tree::list(game, &root, casc),
+                rows: crate::tree::list(game, &root, casc, hide_transient),
             }
         });
     }

@@ -85,9 +85,11 @@ pub struct Menu {
     pub highlight: Option<usize>,
 }
 
-pub(super) fn target_label(source: Game, target: Game) -> String {
+pub(super) fn target_label(source: Game, target: Game, auto_convert: bool) -> String {
     if source == target {
         format!("Dump only ({})", source.label())
+    } else if let Some(relay) = source.relay(target).filter(|_| auto_convert) {
+        format!("Convert to {} (via {})", target.label(), relay.label())
     } else {
         let chain = source.chain(target);
         if chain.is_empty() {
@@ -187,7 +189,7 @@ impl Application {
             .map(|target| {
                 (
                     MenuAction::Target(target),
-                    MenuItem::new(target_label(self.tab, target)),
+                    MenuItem::new(target_label(self.tab, target, self.settings.auto_convert)),
                 )
             })
             .collect()

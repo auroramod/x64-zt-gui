@@ -18,6 +18,34 @@ pub fn export(
     target: Game,
     zones: &[String],
 ) -> Result<Job, String> {
+    let steps = export_steps(settings, environment, source, target, zones, false)?;
+    Ok(environment.job(settings, title(source, zones), steps))
+}
+
+pub(super) fn title(source: Game, zones: &[String]) -> String {
+    format!("Export {} {}", source.label(), listed(zones))
+}
+
+pub(super) fn listed(zones: &[String]) -> String {
+    if zones.len() > MOST_LISTED_NAMES {
+        format!("{} zones", zones.len())
+    } else {
+        zones
+            .iter()
+            .map(|zone| zone::name_of(Path::new(zone)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+pub(super) fn export_steps(
+    settings: &Settings,
+    environment: &Environment,
+    source: Game,
+    target: Game,
+    zones: &[String],
+    as_map: bool,
+) -> Result<Vec<Step>, String> {
     let source_root = game_folder(settings, source)?;
     let target_root = game_folder(settings, target)?;
     let invocation =
@@ -28,12 +56,7 @@ pub fn export(
         .iter()
         .map(|zone| zone::name_of(Path::new(zone)))
         .collect();
-    let listed = if names.len() > MOST_LISTED_NAMES {
-        format!("{} zones", names.len())
-    } else {
-        names.join(", ")
-    };
-    let title = format!("Export {} {listed}", source.label());
+    let listed = listed(zones);
     let destination = if source == target {
         "(dump only)".to_string()
     } else {
@@ -52,7 +75,8 @@ pub fn export(
                 Ok(())
             }));
         }
-        let command = if dumps_map(source, target, &source_root, zone) {
+        let as_map = as_map && source != target && source.info().dumps_maps;
+        let command = if as_map || dumps_map(source, target, &source_root, zone) {
             Command::DumpMap { map: &name }
         } else {
             Command::DumpZone { zone }
@@ -120,7 +144,7 @@ pub fn export(
         }
         Ok(())
     }));
-    Ok(environment.job(settings, title, steps))
+    Ok(steps)
 }
 
 pub fn dump_map(
@@ -156,7 +180,7 @@ fn reuse_last_dump(context: &mut Context, root: &Path, zone: &str) {
     }
 }
 
-fn dumps_map(source: Game, target: Game, root: &Path, zone: &str) -> bool {
+pub(super) fn dumps_map(source: Game, target: Game, root: &Path, zone: &str) -> bool {
     source != target && source.info().dumps_maps && zone::has_load_zone(root, zone)
 }
 

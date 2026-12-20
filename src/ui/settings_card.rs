@@ -22,12 +22,13 @@ pub struct SettingsCard {
 
 const LINK_BUTTON_WIDTH: f32 = 72.0;
 
-const SWITCHES: [(Switch, &str); 5] = [
+const SWITCHES: [(Switch, &str); 6] = [
     (Switch::BuildCache, "Build cache"),
     (Switch::Dds, "DDS images"),
     (Switch::StreamedImages, "Streamed images"),
     (Switch::CastFiles, "Cast files"),
     (Switch::MoreMemory, "More memory"),
+    (Switch::HideTransient, "Hide transient (_tr) zones"),
 ];
 
 const THREADS: [(Threads, &str); 3] = [
@@ -140,6 +141,7 @@ impl SettingsCard {
             Switch::StartMenu => self.start_menu,
             Switch::Animations => d.animations,
             Switch::FolderGamesOnly => d.folder_games_only,
+            Switch::HideTransient => d.hide_transient_zones,
         }
     }
 
@@ -154,6 +156,7 @@ impl SettingsCard {
             Switch::StartMenu => self.start_menu = !self.start_menu,
             Switch::Animations => d.animations = !d.animations,
             Switch::FolderGamesOnly => d.folder_games_only = !d.folder_games_only,
+            Switch::HideTransient => d.hide_transient_zones = !d.hide_transient_zones,
         }
         self.switch_on(switch)
     }

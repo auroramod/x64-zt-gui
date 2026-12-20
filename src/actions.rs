@@ -1,12 +1,16 @@
 mod build;
 mod cache;
 pub mod client;
+mod convert;
 mod export;
+mod preview;
 mod tools;
+mod usermap;
 mod weapon_port;
 
 pub use build::build_zone;
 pub use cache::{CacheItem, cache_items, clear_cache};
+pub use convert::auto_convert;
 pub use export::{dump_map, export};
 pub use tools::run_tool;
 pub use weapon_port::port_weapon;
@@ -16,6 +20,7 @@ use crate::job::{Job, Step};
 use crate::settings::Settings;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone)]
 pub struct Environment {
     pub exe: PathBuf,
     pub log_folder: Option<PathBuf>,

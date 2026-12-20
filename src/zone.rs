@@ -12,6 +12,8 @@ pub const MOD_MAPS_FOLDER: [&str; 3] = ["mods", "mw120r", "maps"];
 pub const FASTFILE_EXTENSION: &str = "ff";
 pub const PAK_EXTENSION: &str = "pak";
 pub const CSV_EXTENSION: &str = "csv";
+pub const DDS_EXTENSION: &str = "dds";
+pub const ARENA_EXTENSION: &str = "arena";
 
 pub const LANGUAGE_FOLDERS: [&str; 8] = [
     "english", "french", "german", "spanish", "japanese", "russian", "italian", "dlc",
@@ -20,6 +22,7 @@ pub const LANGUAGE_FOLDERS: [&str; 8] = [
 const LOAD_SUFFIX: &str = "_load";
 const MULTIPLAYER_PREFIX: &str = "mp_";
 const TRANSIENT_SUFFIX: &str = "_tr";
+const PREVIEW_SUFFIX: &str = "_preview";
 const WEAPON_MODEL_PREFIXES: [&str; 2] = ["mp_wm_", "mp_vm_"];
 const WEAPON_MODEL_DUMP: &str = "weapon_models";
 const TRANSIENT_DUMP: &str = "transient_assets";
@@ -46,8 +49,23 @@ pub fn is_load_zone(zone: &str) -> bool {
 
 pub fn has_load_zone(root: &Path, zone: &str) -> bool {
     let load = fastfile(&load_zone(&name_of(Path::new(zone))));
-    Path::new(zone).with_file_name(&load).is_file()
-        || root.join(ZONE_FOLDER).join(&load).is_file()
+    Path::new(zone).with_file_name(&load).is_file() || root.join(ZONE_FOLDER).join(&load).is_file()
+}
+
+pub fn is_transient(zone: &str) -> bool {
+    zone.ends_with(TRANSIENT_SUFFIX)
+}
+
+pub fn preview(map: &str) -> String {
+    format!("{map}{PREVIEW_SUFFIX}.{DDS_EXTENSION}")
+}
+
+pub fn arena(map: &str) -> String {
+    format!("{map}.{ARENA_EXTENSION}")
+}
+
+pub fn usermap_of(root: &Path, zone: &str) -> PathBuf {
+    root.join(USERMAP_FOLDER).join(usermap_name(zone))
 }
 
 pub fn is_multiplayer(zone: &str) -> bool {
@@ -64,7 +82,7 @@ pub fn dump_folder_name(zone: &str) -> &str {
         .any(|prefix| zone.starts_with(prefix))
     {
         WEAPON_MODEL_DUMP
-    } else if zone.ends_with(TRANSIENT_SUFFIX) {
+    } else if is_transient(zone) {
         TRANSIENT_DUMP
     } else {
         zone

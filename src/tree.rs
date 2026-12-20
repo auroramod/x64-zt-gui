@@ -90,17 +90,33 @@ pub fn uses_casc(game: Game, root: &Path) -> bool {
     }
 }
 
-pub fn list(game: Game, root: &Path, casc: CascListing) -> Vec<Row> {
+pub fn list(game: Game, root: &Path, casc: CascListing, hide_transient: bool) -> Vec<Row> {
     let mut rows = Vec::new();
     push_sources(root, &mut rows);
     push_zones(game, root, casc, &mut rows);
-    if game == Game::H1 {
+    if hide_transient {
+        rows.retain(|row| row.kind != NodeKind::Zone || !zone::is_transient(&row.zone()));
+        prune_empty_folders(&mut rows);
+    }
+    if game.uses_usermaps() {
         push_usermaps(root, &mut rows);
     }
     if game == Game::Iw8 {
         push_mod_maps(root, &mut rows);
     }
     rows
+}
+
+fn prune_empty_folders(rows: &mut Vec<Row>) {
+    let mut kept: Vec<Row> = Vec::with_capacity(rows.len());
+    for row in rows.drain(..).rev() {
+        let has_children = kept.last().is_some_and(|next| next.depth > row.depth);
+        if row.kind != NodeKind::Folder || has_children {
+            kept.push(row);
+        }
+    }
+    kept.reverse();
+    *rows = kept;
 }
 
 fn push_sources(root: &Path, rows: &mut Vec<Row>) {

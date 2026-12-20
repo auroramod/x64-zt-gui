@@ -169,8 +169,9 @@ impl Application {
         self.close_card();
         self.save();
         self.exe = crate::zonetool::locate(&self.settings);
+        let refilter = old.hide_transient_zones != self.settings.hide_transient_zones;
         for game in Game::available() {
-            if old.path(game) != self.settings.path(game) {
+            if refilter || old.path(game) != self.settings.path(game) {
                 self.tree.loaded.retain(|(g, _)| *g != game);
                 self.reshow();
                 self.refresh_tree(game);

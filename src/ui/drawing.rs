@@ -531,7 +531,7 @@ impl Application {
         widgets::combo(
             c,
             combo,
-            &super::target_label(self.tab, self.target),
+            &super::target_label(self.tab, self.target, self.settings.auto_convert),
             self.look(Control::Target),
             open,
         );
@@ -547,6 +547,15 @@ impl Application {
             generate,
         );
         y += check;
+        let auto_convert = self.settings.auto_convert;
+        self.check(
+            c,
+            full(y, check),
+            "Auto Convert",
+            Control::AutoConvert,
+            auto_convert,
+        );
+        y += check;
 
         if self.tab.info().builds_zones {
             y += gap;
@@ -555,11 +564,8 @@ impl Application {
             self.regions.main.push((build, Control::BuildZone));
             y += b;
         }
-        if actions::client::for_game(self.tab).is_none() {
-            return;
-        }
-        y += s;
-        if self.tab == Game::H1 {
+        if self.tab.uses_usermaps() {
+            y += s;
             let usermaps = self.settings.move_to_usermaps;
             self.check(
                 c,
@@ -568,8 +574,23 @@ impl Application {
                 Control::MoveToUsermaps,
                 usermaps,
             );
-            y += check + s;
+            y += check;
+            if self.tab == Game::S2 {
+                let preview = self.settings.usermap_preview;
+                self.check(
+                    c,
+                    full(y, check),
+                    "Load zone & preview",
+                    Control::UsermapPreview,
+                    preview,
+                );
+                y += check;
+            }
         }
+        if actions::client::for_game(self.tab).is_none() {
+            return;
+        }
+        y += s;
         let rebuild = self.settings.rebuild_after_reflections;
         self.check(
             c,

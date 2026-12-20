@@ -1,4 +1,4 @@
-use super::{Environment, game_folder};
+use super::{Environment, game_folder, usermap};
 use crate::disk;
 use crate::game::Game;
 use crate::job::{Context, Job, Step};
@@ -25,17 +25,28 @@ pub fn build_zone(
     game: Game,
     zone: &str,
 ) -> Result<Job, String> {
+    let steps = build_steps(settings, environment, game, zone, false)?;
+    Ok(environment.job(settings, format!("Build Zone {zone}"), steps))
+}
+
+pub(super) fn build_steps(
+    settings: &Settings,
+    environment: &Environment,
+    game: Game,
+    zone: &str,
+    keep_in_zone: bool,
+) -> Result<Vec<Step>, String> {
     let root = game_folder(settings, game)?;
     let title = format!("Build Zone {zone}");
     let uncompressed = game == Game::Iw8;
+    let is_map = zone::has_map_entities(&root, zone);
+    let to_usermaps = game.uses_usermaps()
+        && settings.move_to_usermaps
+        && !keep_in_zone
+        && (is_map || zone::is_load_zone(zone));
     let placement = match game {
-        Game::H1
-            if settings.move_to_usermaps
-                && (zone::has_map_entities(&root, zone) || zone::is_load_zone(zone)) =>
-        {
-            Placement::Usermaps
-        }
-        Game::Iw8 if zone::has_map_entities(&root, zone) => Placement::ModMaps,
+        _ if to_usermaps => Placement::Usermaps,
+        Game::Iw8 if is_map => Placement::ModMaps,
         _ => Placement::Zone,
     };
     let companions: Vec<String> = if placement == Placement::ModMaps {
@@ -87,7 +98,10 @@ pub fn build_zone(
         context.after.refresh.push(game);
         Ok(())
     }));
-    Ok(environment.job(settings, title, steps))
+    if game == Game::S2 && placement == Placement::Usermaps && is_map && settings.usermap_preview {
+        steps.extend(usermap::s2_extras(settings, environment, &root, zone));
+    }
+    Ok(steps)
 }
 
 fn create_empty_sources(
@@ -276,7 +290,7 @@ impl Output {
             .join(zone::USERMAP_FOLDER)
             .join(zone::usermap_name(zone));
         let (fastfile, pak) = (zone::fastfile(zone), zone::pak(zone));
-        if self.is_fresh(&built_in.join(&pak)) {
+        if built_in.join(&pak).is_file() {
             disk::move_path(&built_in.join(&pak), &usermap.join(&pak)).map_err(failed)?;
         } else if !zone::is_load_zone(zone) {
             let _ = std::fs::remove_file(usermap.join(&pak));
@@ -322,7 +336,7 @@ impl Output {
     }
 }
 
-fn map_title(zone: &str) -> String {
+pub(super) fn map_title(zone: &str) -> String {
     let name = MAP_PREFIXES
         .iter()
         .find_map(|prefix| zone.strip_prefix(prefix))

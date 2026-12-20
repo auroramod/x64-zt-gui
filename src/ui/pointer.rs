@@ -317,6 +317,16 @@ impl Application {
                 self.toggled(control, self.settings.move_to_usermaps);
                 self.save();
             }
+            Control::UsermapPreview => {
+                self.settings.usermap_preview = !self.settings.usermap_preview;
+                self.toggled(control, self.settings.usermap_preview);
+                self.save();
+            }
+            Control::AutoConvert => {
+                self.settings.auto_convert = !self.settings.auto_convert;
+                self.toggled(control, self.settings.auto_convert);
+                self.save();
+            }
             Control::Cheats => {
                 self.settings.cheats = !self.settings.cheats;
                 self.toggled(control, self.settings.cheats);

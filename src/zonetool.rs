@@ -82,6 +82,7 @@ pub enum Command<'a> {
     BuildZone { zone: &'a str, uncompressed: bool },
     DumpZone { zone: &'a str },
     DumpAssetList { zone: &'a str },
+    DumpImages { zone: &'a str },
     DumpMap { map: &'a str },
     DumpWeapon { weapon: &'a str, zone: &'a str },
     Tool { tool: ZoneTool, zone: &'a str },
@@ -126,6 +127,9 @@ impl<'a> Invocation<'a> {
             Command::DumpZone { zone } => self.push_dump(&mut arguments, "dumpzone", zone),
             Command::DumpAssetList { zone } => {
                 arguments.extend(["dumpzone".into(), zone.into()]);
+            }
+            Command::DumpImages { zone } => {
+                arguments.extend(["-dds".into(), "dumpzone".into(), zone.into()]);
             }
             Command::DumpMap { map } => self.push_dump(&mut arguments, "dumpmap", map),
             Command::DumpWeapon { weapon, zone } => {

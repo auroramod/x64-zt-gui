@@ -159,7 +159,12 @@ impl Application {
             }
             _ => return self.prompt(Purpose::Export),
         };
-        let job = actions::export(
+        let convert = if self.settings.auto_convert && self.target != self.tab {
+            actions::auto_convert
+        } else {
+            actions::export
+        };
+        let job = convert(
             &self.settings,
             &environment,
             self.tab,

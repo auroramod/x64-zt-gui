@@ -15,6 +15,7 @@ pub enum Switch {
     StartMenu,
     Animations,
     FolderGamesOnly,
+    HideTransient,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -94,8 +95,10 @@ pub enum Control {
     Export,
     Target,
     GenerateCsv,
+    AutoConvert,
     BuildZone,
     MoveToUsermaps,
+    UsermapPreview,
     RebuildAfterReflections,
     Reflections,
     RunMap,
