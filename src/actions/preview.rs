@@ -16,6 +16,8 @@ const HEADER_FLAGS: u32 = 0x0008_1007;
 const PIXEL_FORMAT_BYTES: u32 = 32;
 const PIXEL_FORMAT_FOURCC: u32 = 0x4;
 const CAPS_TEXTURE: u32 = 0x1000;
+const DXGI_BC1_UNORM_SRGB: u32 = 72;
+const DIMENSION_TEXTURE2D: u32 = 3;
 const INSET_SHIFT: i32 = 4;
 
 pub const SIZE: usize = 1024;
@@ -190,7 +192,7 @@ fn encode(rgb: &[u8], width: usize, height: usize) -> Vec<u8> {
     let blocks_wide = width / BLOCK;
     let blocks_high = height / BLOCK;
     let linear = blocks_wide * blocks_high * BC1_BLOCK_BYTES;
-    let mut out = Vec::with_capacity(HEADER_BYTES + linear);
+    let mut out = Vec::with_capacity(HEADER_BYTES + DX10_HEADER_BYTES + linear);
     out.extend_from_slice(&header(width, height, linear));
     for block_y in 0..blocks_high {
         for block_x in 0..blocks_wide {
@@ -284,8 +286,8 @@ fn pack(color: [i32; 3]) -> u16 {
     (r << 11) | (g << 5) | b
 }
 
-fn header(width: usize, height: usize, linear: usize) -> [u8; HEADER_BYTES] {
-    let mut header = [0u8; HEADER_BYTES];
+fn header(width: usize, height: usize, linear: usize) -> [u8; HEADER_BYTES + DX10_HEADER_BYTES] {
+    let mut header = [0u8; HEADER_BYTES + DX10_HEADER_BYTES];
     let mut put = |offset: usize, value: u32| {
         header[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     };
@@ -298,8 +300,11 @@ fn header(width: usize, height: usize, linear: usize) -> [u8; HEADER_BYTES] {
     put(76, PIXEL_FORMAT_BYTES);
     put(80, PIXEL_FORMAT_FOURCC);
     put(108, CAPS_TEXTURE);
+    put(DXGI_OFFSET, DXGI_BC1_UNORM_SRGB);
+    put(DXGI_OFFSET + 4, DIMENSION_TEXTURE2D);
+    put(DXGI_OFFSET + 12, 1);
     header[..4].copy_from_slice(MAGIC);
-    header[FOURCC_OFFSET..FOURCC_OFFSET + 4].copy_from_slice(b"DXT1");
+    header[FOURCC_OFFSET..FOURCC_OFFSET + 4].copy_from_slice(DXGI_DX10);
     header
 }
 
