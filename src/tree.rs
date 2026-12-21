@@ -1,6 +1,7 @@
 use crate::disk;
 use crate::game::Game;
 use crate::platform;
+use crate::steam;
 use crate::zone;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ pub const RETRY_LISTING_LABEL: &str = "Try again";
 pub const LISTING_LABEL: &str = "Listing zones";
 const CASC_DATA_FOLDER: &str = "Data";
 const DEEPEST_ZONE_FOLDER: u8 = 4;
+const ITEM_ZONE_ROOTS: [&str; 2] = [zone::USERMAP_FOLDER, "mods"];
+const WORKSHOP_LABEL: &str = "workshop";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NodeKind {
@@ -104,7 +107,51 @@ pub fn list(game: Game, root: &Path, casc: CascListing, hide_transient: bool) ->
     if game == Game::Iw8 {
         push_mod_maps(root, &mut rows);
     }
+    if game.has_item_zone_folders() {
+        for folder in ITEM_ZONE_ROOTS {
+            let items = disk::sorted_entries(&root.join(folder))
+                .into_iter()
+                .filter(|path| path.is_dir())
+                .map(|path| (platform::file_name(&path), path.join(zone::ZONE_FOLDER)))
+                .collect();
+            push_item_zones(folder, &root.join(folder), items, &mut rows);
+        }
+    }
+    if let Some(workshop) = steam::workshop_folder(game, root) {
+        let items = steam::workshop_items(&workshop)
+            .into_iter()
+            .map(|item| (item.title, item.folder))
+            .collect();
+        push_item_zones(WORKSHOP_LABEL, &workshop, items, &mut rows);
+    }
     rows
+}
+
+fn push_item_zones(label: &str, top: &Path, items: Vec<(String, PathBuf)>, rows: &mut Vec<Row>) {
+    let listed: Vec<(String, PathBuf, Vec<PathBuf>)> = items
+        .into_iter()
+        .map(|(title, folder)| {
+            let zones: Vec<PathBuf> = disk::sorted_entries(&folder)
+                .into_iter()
+                .filter(|path| {
+                    path.is_file() && platform::has_extension(path, zone::FASTFILE_EXTENSION)
+                })
+                .collect();
+            (title, folder, zones)
+        })
+        .filter(|(_, _, zones)| !zones.is_empty())
+        .collect();
+    if listed.is_empty() {
+        return;
+    }
+    rows.push(Row::labeled(0, NodeKind::Root, label, top));
+    for (title, folder, zones) in listed {
+        rows.push(Row::labeled(1, NodeKind::Folder, title, &folder));
+        rows.extend(zones.into_iter().map(|path| Row {
+            loose: true,
+            ..Row::new(2, NodeKind::Zone, path)
+        }));
+    }
 }
 
 fn prune_empty_folders(rows: &mut Vec<Row>) {

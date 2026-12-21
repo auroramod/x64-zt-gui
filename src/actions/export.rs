@@ -198,10 +198,15 @@ fn move_dump(root: &Path, zone: &str) -> Result<(), String> {
 }
 
 fn copy_csv(context: &mut Context, root: &Path, zone: &str) -> Result<Option<PathBuf>, String> {
-    let dumped_csv = zone::export_of(root, zone).join(zone::csv(zone));
-    if !dumped_csv.is_file() {
+    let export = zone::export_of(root, zone);
+    let Some(dumped_csv) = [
+        export.join(zone::csv(zone)),
+        export.join(zone::SOURCE_FOLDER).join(zone::csv(zone)),
+    ]
+    .into_iter()
+    .find(|csv| csv.is_file()) else {
         return Ok(None);
-    }
+    };
     let source_csv = zone::source_csv(root, zone);
     disk::copy_path(&dumped_csv, &source_csv)
         .map_err(|error| format!("Failed to copy {}: {error}", zone::csv(zone)))?;

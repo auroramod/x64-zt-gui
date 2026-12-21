@@ -8,6 +8,7 @@ pub enum Game {
     Iw8,
     Iw9,
     Jup,
+    T7,
     T9,
     S1,
     S2,
@@ -29,7 +30,7 @@ pub struct GameInfo {
 }
 
 impl Game {
-    pub const ALL: [Game; 14] = [
+    pub const ALL: [Game; 15] = [
         Game::Iw3,
         Game::Iw4,
         Game::Iw5,
@@ -41,6 +42,7 @@ impl Game {
         Game::S1,
         Game::S2,
         Game::S4,
+        Game::T7,
         Game::T9,
         Game::H1,
         Game::H2,
@@ -134,6 +136,17 @@ impl Game {
                 dumps_maps: false,
                 converts_to: &[],
                 stores_zones_in_casc: true,
+                available: true,
+            },
+            Game::T7 => &GameInfo {
+                name: "t7",
+                label: "T7",
+                title: "Call of Duty - Black Ops III (T7)",
+                steam_folder: Some("Call of Duty Black Ops III"),
+                builds_zones: false,
+                dumps_maps: false,
+                converts_to: &[Game::Iw7],
+                stores_zones_in_casc: false,
                 available: true,
             },
             Game::T9 => &GameInfo {
@@ -238,8 +251,19 @@ impl Game {
         }
     }
 
+    pub fn has_item_zone_folders(self) -> bool {
+        self == Game::T7
+    }
+
     pub fn uses_usermaps(self) -> bool {
         matches!(self, Game::H1 | Game::S2)
+    }
+
+    pub fn workshop_app(self) -> Option<&'static str> {
+        match self {
+            Game::T7 => Some("311210"),
+            _ => None,
+        }
     }
 
     pub fn export_targets(self) -> impl Iterator<Item = Game> {

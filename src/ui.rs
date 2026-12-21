@@ -455,7 +455,10 @@ impl Application {
         application.motion.reveal_tab = Some(application.tab);
         application.apply_appearance(application.settings.appearance());
         application.exe = crate::zonetool::locate(&application.settings);
-        if application.first_run {
+        let missing_steam_game = Game::available().any(|game| {
+            game.info().steam_folder.is_some() && application.settings.path(game).is_empty()
+        });
+        if application.first_run || missing_steam_game {
             application.discover();
         }
         application.refresh_tree(application.tab);

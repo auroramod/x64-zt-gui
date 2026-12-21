@@ -1,4 +1,7 @@
+use crate::disk;
 use crate::game::Game;
+use crate::platform;
+use crate::zone;
 use std::path::{Path, PathBuf};
 
 const STEAM_APPS: &str = "steamapps";
@@ -10,6 +13,12 @@ const WINDOWS_DRIVE_FOLDERS: [&str; 4] = [
     "Program Files\\Steam",
     "SteamLibrary",
     "Steam",
+];
+const WORKSHOP_FOLDERS: [&str; 2] = ["workshop", "content"];
+const WORKSHOP_INFO: &str = "workshop.json";
+const WORKSHOP_TITLE_KEYS: [&str; 2] = ["Title", "FolderName"];
+const LANGUAGE_PREFIXES: [&str; 15] = [
+    "bp", "ea", "en", "es", "fj", "fr", "ge", "it", "ja", "ko", "pl", "po", "ru", "sc", "tc",
 ];
 const HOME_FOLDERS: [&str; 3] = [
     ".steam/steam",
@@ -75,4 +84,69 @@ fn indexed_libraries(index: &str) -> impl Iterator<Item = PathBuf> + '_ {
         let (key, value) = (quoted.next()?, quoted.next()?);
         (key == LIBRARY_PATH_KEY).then(|| PathBuf::from(value.replace("\\\\", "\\")))
     })
+}
+
+pub struct WorkshopItem {
+    pub title: String,
+    pub folder: PathBuf,
+}
+
+pub fn workshop_folder(game: Game, install: &Path) -> Option<PathBuf> {
+    let app = game.workshop_app()?;
+    let steam_apps = install.parent()?.parent()?;
+    let folder = WORKSHOP_FOLDERS
+        .iter()
+        .fold(steam_apps.to_path_buf(), |folder, part| folder.join(part))
+        .join(app);
+    folder.is_dir().then_some(folder)
+}
+
+pub fn workshop_items(folder: &Path) -> Vec<WorkshopItem> {
+    let mut items: Vec<WorkshopItem> = disk::sorted_entries(folder)
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .map(|folder| WorkshopItem {
+            title: workshop_title(&folder),
+            folder,
+        })
+        .collect();
+    items.sort_by_key(|item| item.title.to_lowercase());
+    items
+}
+
+fn workshop_title(folder: &Path) -> String {
+    let id = platform::file_name(folder);
+    let info = std::fs::read(folder.join(WORKSHOP_INFO))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let titled = info.as_ref().and_then(|info| {
+        WORKSHOP_TITLE_KEYS.iter().find_map(|key| {
+            info.get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+        })
+    });
+    let name = titled
+        .map(str::to_string)
+        .or_else(|| main_zone(folder))
+        .unwrap_or_else(|| id.clone());
+    if name == id {
+        name
+    } else {
+        format!("{name} ({id})")
+    }
+}
+
+fn main_zone(folder: &Path) -> Option<String> {
+    disk::sorted_entries(folder)
+        .into_iter()
+        .filter(|path| path.is_file() && platform::has_extension(path, zone::FASTFILE_EXTENSION))
+        .map(|path| zone::name_of(&path))
+        .find(|name| !is_language_zone(name))
+}
+
+fn is_language_zone(name: &str) -> bool {
+    name.split_once('_')
+        .is_some_and(|(prefix, _)| LANGUAGE_PREFIXES.contains(&prefix))
 }
