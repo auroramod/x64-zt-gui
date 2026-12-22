@@ -114,11 +114,17 @@ pub fn export_of(root: &Path, zone: &str) -> PathBuf {
 }
 
 pub fn has_map_entities(root: &Path, zone: &str) -> bool {
-    let maps = export_of(root, zone).join("maps");
-    ["ents", "mapents"].iter().any(|extension| {
-        let entities = format!("{zone}.d3dbsp.{extension}");
-        maps.join(&entities).exists() || maps.join("mp").join(&entities).exists()
-    })
+    let export = export_of(root, zone);
+    ["maps", "maps/mp", "map_ents/maps", "map_ents/maps/mp"]
+        .iter()
+        .any(|folder| {
+            ["ents", "mapents"].iter().any(|extension| {
+                export
+                    .join(folder)
+                    .join(format!("{zone}.d3dbsp.{extension}"))
+                    .exists()
+            })
+        })
 }
 
 pub fn is_built(root: &Path, zone: &str) -> bool {

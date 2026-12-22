@@ -71,8 +71,11 @@ pub(super) fn build_steps(
         root: root.clone(),
         zone: zone.to_string(),
     };
-    let build =
-        Invocation::new(settings, game, &root).arguments(Command::BuildZone { zone, uncompressed });
+    let build = Invocation::new(settings, game, &root).arguments(Command::BuildZone {
+        zone,
+        uncompressed,
+        in_usermaps: output.is_built_in_usermaps(),
+    });
     let mut steps = vec![
         Step::planning("Prepare ignore lists", move |context| {
             Ok(lists.prepare(context))
@@ -90,6 +93,7 @@ pub(super) fn build_steps(
         let arguments = invocation.arguments(Command::BuildZone {
             zone: companion,
             uncompressed,
+            in_usermaps: false,
         });
         environment.run(format!("Build {companion}"), arguments, &root)
     }));
@@ -238,6 +242,10 @@ struct MapManifest<'a> {
 }
 
 impl Output {
+    fn is_built_in_usermaps(&self) -> bool {
+        self.placement == Placement::Usermaps && !zone::is_load_zone(&self.zone)
+    }
+
     fn built_in(&self, fastfile: &str) -> Result<PathBuf, String> {
         OUTPUT_FOLDERS
             .iter()
@@ -249,6 +257,17 @@ impl Output {
     fn place(&self, context: &mut Context) -> Result<(), String> {
         let zone = &self.zone;
         let fastfile = zone::fastfile(zone);
+        if self.is_built_in_usermaps() {
+            let built = zone::usermap_of(&self.root, zone).join(&fastfile);
+            if !self.is_fresh(&built) {
+                return Err(format!("No {fastfile} was written"));
+            }
+            context.log(
+                Kind::Plain,
+                format!("Wrote {}", platform::path_text(&built)),
+            );
+            return Ok(());
+        }
         let built_in = self.built_in(&fastfile)?;
         if self.placement == Placement::ModMaps {
             self.move_to_mod_maps(context)?;
@@ -292,8 +311,6 @@ impl Output {
         let (fastfile, pak) = (zone::fastfile(zone), zone::pak(zone));
         if built_in.join(&pak).is_file() {
             disk::move_path(&built_in.join(&pak), &usermap.join(&pak)).map_err(failed)?;
-        } else if !zone::is_load_zone(zone) {
-            let _ = std::fs::remove_file(usermap.join(&pak));
         }
         disk::move_path(&built_in.join(&fastfile), &usermap.join(&fastfile)).map_err(failed)
     }

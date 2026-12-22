@@ -197,6 +197,7 @@ pub fn port_weapon(
         let arguments = build.arguments(Command::BuildZone {
             zone: &zone,
             uncompressed: true,
+            in_usermaps: false,
         });
         environment.run(format!("Build {zone}"), arguments, target_root)
     }));

@@ -79,13 +79,31 @@ impl ZoneTool {
 
 #[derive(Clone, Copy)]
 pub enum Command<'a> {
-    BuildZone { zone: &'a str, uncompressed: bool },
-    DumpZone { zone: &'a str },
-    DumpAssetList { zone: &'a str },
-    DumpImages { zone: &'a str },
-    DumpMap { map: &'a str },
-    DumpWeapon { weapon: &'a str, zone: &'a str },
-    Tool { tool: ZoneTool, zone: &'a str },
+    BuildZone {
+        zone: &'a str,
+        uncompressed: bool,
+        in_usermaps: bool,
+    },
+    DumpZone {
+        zone: &'a str,
+    },
+    DumpAssetList {
+        zone: &'a str,
+    },
+    DumpImages {
+        zone: &'a str,
+    },
+    DumpMap {
+        map: &'a str,
+    },
+    DumpWeapon {
+        weapon: &'a str,
+        zone: &'a str,
+    },
+    Tool {
+        tool: ZoneTool,
+        zone: &'a str,
+    },
     ListZones,
 }
 
@@ -115,13 +133,20 @@ impl<'a> Invocation<'a> {
     pub fn arguments(&self, command: Command) -> Vec<String> {
         let mut arguments = self.common_arguments();
         match command {
-            Command::BuildZone { zone, uncompressed } => {
+            Command::BuildZone {
+                zone,
+                uncompressed,
+                in_usermaps,
+            } => {
                 if self.settings.more_memory {
                     arguments.push("-more_memory".into());
                 }
                 arguments.extend(["buildzone".into(), zone.into()]);
                 if uncompressed {
                     arguments.push("-uncompressed".into());
+                }
+                if in_usermaps {
+                    arguments.push("-use_usermaps".into());
                 }
             }
             Command::DumpZone { zone } => self.push_dump(&mut arguments, "dumpzone", zone),
