@@ -12,6 +12,10 @@ Get the latest build from the [Releases page](https://github.com/auroramod/x64-z
 
 On first launch, make sure to set the path to your game folders and to `zonetool.exe`.
 
+## Guides
+
+- [Transient zones](docs/transient-zones.md): load the weapon models of an H1 mod only when a player needs them.
+
 ## Compile from source code
 
 - Install [Rust](https://rustup.rs/) 1.87 or newer.

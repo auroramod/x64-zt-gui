@@ -24,7 +24,7 @@ mod tree_view;
 pub mod widgets;
 mod window;
 
-use crate::actions::{CacheItem, Environment};
+use crate::actions::{CacheItem, Environment, TransientPlan};
 use crate::game::Game;
 use crate::job::{Outcome, Running};
 use crate::log::LogStore;
@@ -71,6 +71,7 @@ pub enum Purpose {
     Tool(ZoneTool),
     DumpMap,
     PortWeapon,
+    Transient,
 }
 
 pub enum Card {
@@ -92,6 +93,7 @@ pub enum Card {
     Cache {
         items: Vec<CacheItem>,
     },
+    Transient(Arc<TransientPlan>),
     Setup,
     Assets(Box<AssetCard>),
     Editor(Box<editor::FileEditor>),
@@ -116,6 +118,7 @@ pub enum AppEvent {
     Discovered(Vec<(Game, PathBuf)>),
     Picked(Pick, Option<PathBuf>),
     Cache(Game, Vec<CacheItem>),
+    Transient(Game, Result<Arc<TransientPlan>, String>),
     Zonetool(Result<PathBuf, String>),
     Assets {
         generation: u64,

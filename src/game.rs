@@ -255,8 +255,12 @@ impl Game {
         self == Game::T7
     }
 
+    pub fn builds_transient_zones(self) -> bool {
+        matches!(self, Game::H1)
+    }
+
     pub fn uses_usermaps(self) -> bool {
-        matches!(self, Game::H1 | Game::S2)
+        matches!(self, Game::H1 | Game::S2 | Game::Iw7)
     }
 
     pub fn workshop_app(self) -> Option<&'static str> {

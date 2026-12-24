@@ -5,6 +5,7 @@ mod convert;
 mod export;
 mod preview;
 mod tools;
+mod transient;
 mod usermap;
 mod weapon_port;
 
@@ -13,6 +14,7 @@ pub use cache::{CacheItem, cache_items, clear_cache};
 pub use convert::auto_convert;
 pub use export::{dump_map, export};
 pub use tools::run_tool;
+pub use transient::{TransientPlan, build_transient, plan_transient};
 pub use weapon_port::port_weapon;
 
 use crate::game::Game;

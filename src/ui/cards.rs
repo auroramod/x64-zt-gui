@@ -68,6 +68,14 @@ impl Application {
                 self.tree.info = SelectionInfo::default();
                 self.refresh_tree(self.tab);
             }
+            Card::Transient(plan) => {
+                if !plan.is_ready() {
+                    return;
+                }
+                let plan = plan.clone();
+                self.close_card();
+                self.build_transient(plan);
+            }
             Card::Cache { items, .. } => {
                 let items: Vec<PathBuf> = items.iter().map(|item| item.path.clone()).collect();
                 self.close_card();

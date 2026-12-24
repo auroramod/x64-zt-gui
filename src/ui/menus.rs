@@ -36,6 +36,7 @@ pub enum ToolAction {
     FindAsset,
     DumpMap,
     PortWeapon,
+    Transient,
     Run(ZoneTool),
     ClearBuildCache,
     OpenGameFolder,
@@ -45,6 +46,7 @@ pub enum ToolAction {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TreeAction {
     Build,
+    Transient,
     Export,
     RunMap,
     Reflections,
@@ -158,6 +160,11 @@ impl Application {
                 ToolAction::PortWeapon,
                 MenuItem::new("Quick port weapon").enabled(ready && ports_weapons),
             ),
+            tool_entry(
+                ToolAction::Transient,
+                MenuItem::new("Build transient zones")
+                    .enabled(ready && self.tab.builds_transient_zones()),
+            ),
         ];
         entries.extend(ZoneTool::ALL.map(|tool| {
             tool_entry(
@@ -203,6 +210,7 @@ impl Application {
             ToolAction::OpenGameFolder => return self.open_game_folder(),
             ToolAction::OpenLogFolder => return self.open_logs(),
             ToolAction::DumpMap => Purpose::DumpMap,
+            ToolAction::Transient => Purpose::Transient,
             ToolAction::Run(tool) => Purpose::Tool(tool),
         };
         match self.selected_zone() {
@@ -322,6 +330,12 @@ impl Application {
                     TreeAction::Build,
                     MenuItem::new("Build zone").enabled(allowed(Control::BuildZone)),
                 ));
+                if self.tab.builds_transient_zones() && !self.tree.info.is_map {
+                    entries.push(tree_entry(
+                        TreeAction::Transient,
+                        MenuItem::new("Build transient zones").enabled(ready),
+                    ));
+                }
                 if self.tree.info.is_map {
                     entries.push(run_map());
                     entries.push(tree_entry(
@@ -387,6 +401,7 @@ impl Application {
         };
         match action {
             TreeAction::Build => self.activate(Control::BuildZone),
+            TreeAction::Transient => self.plan_transient(row.zone()),
             TreeAction::Export => self.activate(Control::Export),
             TreeAction::RunMap => self.activate(Control::RunMap),
             TreeAction::Reflections => self.activate(Control::Reflections),

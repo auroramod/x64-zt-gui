@@ -402,6 +402,11 @@ impl ApplicationHandler<AppEvent> for Application {
                     self.open_card(Card::Cache { items });
                 }
             }
+            AppEvent::Transient(game, plan) => {
+                if game == self.tab && self.run.is_none() {
+                    self.show_transient_plan(plan);
+                }
+            }
         }
     }
 

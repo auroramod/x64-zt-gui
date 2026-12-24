@@ -35,6 +35,7 @@ pub fn auto_convert(
         .filter(|(_, name)| {
             !zone::is_load_zone(name) || !names.iter().any(|map| map == zone::usermap_name(name))
         })
+        .filter(|(_, name)| source != Game::T7 || !is_language_zone(name, &names))
         .collect();
     let route: Vec<&str> = std::iter::once(source)
         .chain(hops.iter().copied())
@@ -73,6 +74,11 @@ pub fn auto_convert(
         target.label()
     );
     Ok(environment.job(&settings, title, steps))
+}
+
+fn is_language_zone(name: &str, names: &[String]) -> bool {
+    name.split_once('_')
+        .is_some_and(|(language, map)| language.len() == 2 && names.iter().any(|other| other == map))
 }
 
 fn plan_build(

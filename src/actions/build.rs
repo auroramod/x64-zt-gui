@@ -64,22 +64,13 @@ pub(super) fn build_steps(
         built_after: SystemTime::now() - MODIFIED_TIME_SLACK,
         placement,
     };
-    let lists = IgnoreLists {
-        settings: settings.clone(),
-        exe: environment.exe.clone(),
-        game,
-        root: root.clone(),
-        zone: zone.to_string(),
-    };
     let build = Invocation::new(settings, game, &root).arguments(Command::BuildZone {
         zone,
         uncompressed,
         in_usermaps: output.is_built_in_usermaps(),
     });
     let mut steps = vec![
-        Step::planning("Prepare ignore lists", move |context| {
-            Ok(lists.prepare(context))
-        }),
+        ignore_lists(settings, environment, game, &root, zone),
         environment.run(title.clone(), build, &root),
     ];
     if !companions.is_empty() {
@@ -102,10 +93,35 @@ pub(super) fn build_steps(
         context.after.refresh.push(game);
         Ok(())
     }));
-    if game == Game::S2 && placement == Placement::Usermaps && is_map && settings.usermap_preview {
-        steps.extend(usermap::s2_extras(settings, environment, &root, zone));
+    if placement == Placement::Usermaps && is_map {
+        match game {
+            Game::S2 if settings.usermap_preview => {
+                steps.extend(usermap::s2_extras(settings, environment, &root, zone));
+            }
+            Game::Iw7 => steps.push(usermap::iw7_extras(&root, zone)),
+            _ => {}
+        }
     }
     Ok(steps)
+}
+
+pub(super) fn ignore_lists(
+    settings: &Settings,
+    environment: &Environment,
+    game: Game,
+    root: &Path,
+    zone: &str,
+) -> Step {
+    let lists = IgnoreLists {
+        settings: settings.clone(),
+        exe: environment.exe.clone(),
+        game,
+        root: root.to_path_buf(),
+        zone: zone.to_string(),
+    };
+    Step::planning("Prepare ignore lists", move |context| {
+        Ok(lists.prepare(context))
+    })
 }
 
 fn create_empty_sources(

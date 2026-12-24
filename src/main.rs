@@ -16,8 +16,10 @@ mod steam;
 mod storage;
 mod syntax;
 mod text_file;
+mod transient;
 mod tree;
 mod ui;
+mod xmodel;
 mod zone;
 mod zonetool;
 

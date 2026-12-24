@@ -96,8 +96,12 @@ pub enum Command<'a> {
     DumpMap {
         map: &'a str,
     },
-    DumpWeapon {
-        weapon: &'a str,
+    DumpAsset {
+        kind: &'a str,
+        name: &'a str,
+        zone: &'a str,
+    },
+    Inspect {
         zone: &'a str,
     },
     Tool {
@@ -157,10 +161,13 @@ impl<'a> Invocation<'a> {
                 arguments.extend(["-dds".into(), "dumpzone".into(), zone.into()]);
             }
             Command::DumpMap { map } => self.push_dump(&mut arguments, "dumpmap", map),
-            Command::DumpWeapon { weapon, zone } => {
+            Command::DumpAsset { kind, name, zone } => {
                 self.push_target_path(&mut arguments);
-                arguments.extend(["dumpasset", "weapon", weapon, zone].map(String::from));
+                arguments.extend(["dumpasset", kind, name, zone].map(String::from));
                 self.push_target(&mut arguments);
+            }
+            Command::Inspect { zone } => {
+                arguments.extend(["inspect".into(), zone.into()]);
             }
             Command::Tool { tool, zone } => {
                 arguments.extend([tool.command().into(), zone.into()]);

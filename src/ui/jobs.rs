@@ -2,10 +2,11 @@ use super::text_edit::TextEdit;
 use super::widgets::Tween;
 use super::{AppEvent, Application, Card, Control, HISTORY_LINES, PARTIAL_AFTER, Purpose, Run};
 use crate::actions;
+use crate::actions::TransientPlan;
 use crate::job;
 use crate::job::{Job, Outcome};
 use crate::tree::NodeKind;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 impl Application {
@@ -144,18 +145,20 @@ impl Application {
             (None, _) if !bulk.is_empty() => bulk,
             (None, Some(NodeKind::Zone)) => vec![self.tree.info.argument.clone()],
             (None, Some(NodeKind::Usermap)) => {
-                let zone = self.tree.info.zone.clone();
-                let load = crate::zone::load_zone(&zone);
-                let has_load = self
-                    .tree
-                    .selected
-                    .and_then(|index| self.rows().get(index))
-                    .is_some_and(|row| row.path.join(crate::zone::fastfile(&load)).is_file());
-                if has_load {
-                    vec![zone, load]
-                } else {
-                    vec![zone]
+                let Some(row) = self.tree.selected.and_then(|index| self.rows().get(index)) else {
+                    return;
+                };
+                let load = crate::zone::load_zone(&row.label);
+                let load_file = row.path.join(crate::zone::fastfile(&load));
+                let mut zones = vec![row.argument()];
+                if load_file.is_file() {
+                    zones.push(if row.loose {
+                        crate::platform::path_text(&load_file)
+                    } else {
+                        load
+                    });
                 }
+                zones
             }
             _ => return self.prompt(Purpose::Export),
         };
@@ -179,11 +182,13 @@ impl Application {
             Purpose::Export => "Export Zone".to_string(),
             Purpose::DumpMap => "Dump Map".to_string(),
             Purpose::PortWeapon => "Quick Port Weapon".to_string(),
+            Purpose::Transient => "Build Transient Zones".to_string(),
             Purpose::Tool(tool) => tool.title().to_string(),
         };
         let label = match purpose {
             Purpose::PortWeapon => "IW7 weapon name, then an optional display name:".to_string(),
             Purpose::DumpMap => format!("{} map name:", self.tab.label()),
+            Purpose::Transient => "Mod CSV in zone_source:".to_string(),
             _ => format!("{} zone name:", self.tab.label()),
         };
         self.open_card(Card::Prompt {
@@ -201,6 +206,7 @@ impl Application {
         };
         let job = match purpose {
             Purpose::Export => return self.export(Some(zone)),
+            Purpose::Transient => return self.plan_transient(zone),
             Purpose::DumpMap => {
                 actions::dump_map(&self.settings, &environment, self.tab, self.target, &zone)
             }
@@ -209,6 +215,33 @@ impl Application {
                 actions::run_tool(&self.settings, &environment, self.tab, tool, &zone)
             }
         };
+        self.start_job(job);
+    }
+
+    pub(super) fn plan_transient(&mut self, zone: String) {
+        let settings = self.settings.clone();
+        let game = self.tab;
+        self.worker(move || {
+            let plan = actions::plan_transient(&settings, game, &zone);
+            AppEvent::Transient(game, plan.map(Arc::new))
+        });
+    }
+
+    pub(super) fn show_transient_plan(&mut self, plan: Result<Arc<TransientPlan>, String>) {
+        self.open_card(match plan {
+            Ok(plan) => Card::Transient(plan),
+            Err(text) => Card::Message {
+                title: "Build Transient Zones".into(),
+                text,
+            },
+        });
+    }
+
+    pub(super) fn build_transient(&mut self, plan: Arc<TransientPlan>) {
+        let Some(environment) = self.environment() else {
+            return;
+        };
+        let job = actions::build_transient(&self.settings, &environment, plan);
         self.start_job(job);
     }
 

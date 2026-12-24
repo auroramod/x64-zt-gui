@@ -21,6 +21,7 @@ pub const LANGUAGE_FOLDERS: [&str; 8] = [
 
 const LOAD_SUFFIX: &str = "_load";
 const MULTIPLAYER_PREFIX: &str = "mp_";
+const COOPERATIVE_PREFIX: &str = "cp_";
 const TRANSIENT_SUFFIX: &str = "_tr";
 const PREVIEW_SUFFIX: &str = "_preview";
 const WEAPON_MODEL_PREFIXES: [&str; 2] = ["mp_wm_", "mp_vm_"];
@@ -72,6 +73,10 @@ pub fn is_multiplayer(zone: &str) -> bool {
     zone.starts_with(MULTIPLAYER_PREFIX)
 }
 
+pub fn is_cooperative(zone: &str) -> bool {
+    zone.starts_with(COOPERATIVE_PREFIX)
+}
+
 pub fn usermap_name(zone: &str) -> &str {
     zone.strip_suffix(LOAD_SUFFIX).unwrap_or(zone)
 }
@@ -115,16 +120,22 @@ pub fn export_of(root: &Path, zone: &str) -> PathBuf {
 
 pub fn has_map_entities(root: &Path, zone: &str) -> bool {
     let export = export_of(root, zone);
-    ["maps", "maps/mp", "map_ents/maps", "map_ents/maps/mp"]
-        .iter()
-        .any(|folder| {
-            ["ents", "mapents"].iter().any(|extension| {
-                export
-                    .join(folder)
-                    .join(format!("{zone}.d3dbsp.{extension}"))
-                    .exists()
-            })
+    [
+        "maps",
+        "maps/mp",
+        "maps/cp",
+        "map_ents/maps",
+        "map_ents/maps/mp",
+    ]
+    .iter()
+    .any(|folder| {
+        ["ents", "mapents"].iter().any(|extension| {
+            export
+                .join(folder)
+                .join(format!("{zone}.d3dbsp.{extension}"))
+                .exists()
         })
+    })
 }
 
 pub fn is_built(root: &Path, zone: &str) -> bool {

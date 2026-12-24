@@ -32,7 +32,7 @@ impl Application {
         if actions::client::for_game(self.tab).is_some() {
             h += s + b + s + b + s + c.px(theme::FIELD_HEIGHT) + s + check;
             h += check + s;
-            if self.tab == Game::H1 {
+            if self.tab.uses_usermaps() {
                 h += check + s;
             }
         }
@@ -768,6 +768,7 @@ impl Application {
             Some(Card::Prompt { .. }) => 2,
             Some(Card::Delete { .. }) => 1,
             Some(Card::Cache { items, .. }) => items.len().clamp(1, 8) + 2,
+            Some(Card::Transient(plan)) => plan.weapons.len().clamp(1, 9) + 2,
             _ => 1,
         };
         let w = c
@@ -803,6 +804,10 @@ impl Application {
             Some(Card::Cache { items, .. }) => (
                 "Clear Build Cache".into(),
                 vec![("Clear", !items.is_empty()), ("Cancel", true)],
+            ),
+            Some(Card::Transient(plan)) => (
+                "Build Transient Zones".into(),
+                vec![("Build", plan.is_ready()), ("Cancel", true)],
             ),
             _ => return,
         };
@@ -849,10 +854,10 @@ impl Application {
                         hover: self.hover_amount(Control::PromptField),
                         enabled: true,
                         invalid: false,
-                        placeholder: if *purpose == Purpose::PortWeapon {
-                            "iw7_emc_mp"
-                        } else {
-                            "mp_crash"
+                        placeholder: match purpose {
+                            Purpose::PortWeapon => "iw7_emc_mp",
+                            Purpose::Transient => "mod",
+                            _ => "mp_crash",
                         },
                         caret_on: self.caret_on(),
                     },
@@ -869,6 +874,63 @@ impl Application {
                     theme::ink(1.0),
                     Align::Left,
                 );
+            }
+            Some(Card::Transient(plan)) => {
+                let lead = if plan.weapons.is_empty() {
+                    format!("{} has no weapon rows", crate::zone::csv(&plan.zone))
+                } else {
+                    "These models load only when a player has the weapon:".into()
+                };
+                c.label(
+                    &lead,
+                    Area::new(content.x, y, content.w, line_h),
+                    theme::TEXT_SIZE,
+                    Weight::Regular,
+                    secondary,
+                    Align::Left,
+                );
+                y += line_h + c.px(4.0);
+                let status_w = c.px(160.0);
+                let shown = if plan.weapons.len() > 9 { 8 } else { 9 };
+                for weapon in plan.weapons.iter().take(shown) {
+                    let name = Area::new(content.x, y, content.w - status_w, line_h);
+                    let size = c.text_size(theme::TEXT_SIZE);
+                    let fitted = c
+                        .text
+                        .fit(&weapon.name, size, Weight::Regular, name.w)
+                        .into_owned();
+                    c.label(
+                        &fitted,
+                        name,
+                        theme::TEXT_SIZE,
+                        Weight::Regular,
+                        theme::ink(1.0),
+                        Align::Left,
+                    );
+                    c.label(
+                        weapon.summary(),
+                        Area::new(name.right(), y, status_w, line_h),
+                        theme::TEXT_SIZE,
+                        Weight::Regular,
+                        if plan.is_missing(weapon) {
+                            theme::error()
+                        } else {
+                            secondary
+                        },
+                        Align::Right,
+                    );
+                    y += line_h;
+                }
+                if plan.weapons.len() > shown {
+                    c.label(
+                        &format!("{} more", plan.weapons.len() - shown),
+                        Area::new(content.x, y, content.w, line_h),
+                        theme::TEXT_SIZE,
+                        Weight::Regular,
+                        secondary,
+                        Align::Left,
+                    );
+                }
             }
             Some(Card::Cache { items, .. }) => {
                 if items.is_empty() {

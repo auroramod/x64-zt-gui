@@ -18,7 +18,10 @@ const IMAGE_FOLDER: &str = "images";
 const MATERIAL_FOLDER: &str = "material";
 const S2_IMAGE_EXTENSION: &str = "s2Image";
 const JSON_EXTENSION: &str = "json";
-const ARENA_GAMETYPES: &str = "dm war conf gun dom hp ctf sd demo ball prop";
+const S2_GAMETYPES: &str = "dm war conf gun dom hp ctf sd demo ball prop";
+const IW7_GAMETYPES: &str =
+    "ball conf ctf dd dm dom front grind grnd gun infect koth sd siege sr tdef war";
+const IW7_ZOMBIES_GAMETYPE: &str = "zombie";
 
 pub(super) fn s2_extras(
     settings: &Settings,
@@ -53,9 +56,27 @@ pub(super) fn s2_extras(
             Ok(steps)
         }),
         Step::native("Write arena", move |context| {
-            write_arena(context, &arena.0, &arena.1)
+            let text = s2_arena(&arena.1);
+            write_arena(context, &arena.0, &arena.1, &text)
         }),
     ]
+}
+
+pub(super) fn iw7_extras(root: &Path, map: &str) -> Step {
+    let (root, map) = (root.to_path_buf(), map.to_string());
+    Step::native("Write arena", move |context| {
+        let shadow = root.join(zone::ZONE_FOLDER).join(zone::fastfile(&map));
+        if shadow.is_file() {
+            context.log(
+                Kind::Warning,
+                format!(
+                    "iw7-mod loads {} before the usermap, move it away to play this build",
+                    platform::path_text(&shadow)
+                ),
+            );
+        }
+        write_arena(context, &root, &map, &iw7_arena(&map))
+    })
 }
 
 fn find_loadscreen(root: &Path, map: &str) -> Option<PathBuf> {
@@ -146,15 +167,30 @@ fn write_preview(context: &mut Context, root: &Path, map: &str, image: &str) -> 
     Ok(())
 }
 
-fn write_arena(context: &mut Context, root: &Path, map: &str) -> Result<(), String> {
+fn s2_arena(map: &str) -> String {
+    let title = map_title(map);
+    format!(
+        "{{\n\tmap\t\"{map}\"\n\tlongname\t\"{title}\"\n\tgametype\t\"{S2_GAMETYPES}\"\n\tdescription\t\"{title}\"\n\tmapimage\t\"{LOADSCREEN}_{map}\"\n\tmapoverlay\t\"compass_overlay_map_blank\"\n\tallieschar\t\"allies\"\n\taxischar\t\"axis\"\n\tenvironment\t\"urban\"\n\tmappack\t\"0\"\n}}\n"
+    )
+}
+
+fn iw7_arena(map: &str) -> String {
+    let title = map_title(map);
+    let gametypes = if zone::is_cooperative(map) {
+        IW7_ZOMBIES_GAMETYPE
+    } else {
+        IW7_GAMETYPES
+    };
+    format!(
+        "{{\n\tmap\t\t\t\"{map}\"\n\tlongname\t\"{title}\"\n\tgametype\t\"{gametypes}\"\n\tdescription\t\"{title}\"\n}}\n"
+    )
+}
+
+fn write_arena(context: &mut Context, root: &Path, map: &str, text: &str) -> Result<(), String> {
     let arena = zone::usermap_of(root, map).join(zone::arena(map));
     if arena.exists() {
         return Ok(());
     }
-    let title = map_title(map);
-    let text = format!(
-        "{{\n\tmap\t\"{map}\"\n\tlongname\t\"{title}\"\n\tgametype\t\"{ARENA_GAMETYPES}\"\n\tdescription\t\"{title}\"\n\tmapimage\t\"{LOADSCREEN}_{map}\"\n\tmapoverlay\t\"compass_overlay_map_blank\"\n\tallieschar\t\"allies\"\n\taxischar\t\"axis\"\n\tenvironment\t\"urban\"\n\tmappack\t\"0\"\n}}\n"
-    );
     write_file(&arena, text.as_bytes())?;
     context.log(
         Kind::Plain,

@@ -76,10 +76,12 @@ impl Row {
     }
 
     pub fn argument(&self) -> String {
-        if self.loose {
-            platform::path_text(&self.path)
-        } else {
-            self.zone()
+        match self.kind {
+            NodeKind::Usermap if self.loose => {
+                platform::path_text(&self.path.join(zone::fastfile(&self.label)))
+            }
+            _ if self.loose => platform::path_text(&self.path),
+            _ => self.zone(),
         }
     }
 }
@@ -102,7 +104,7 @@ pub fn list(game: Game, root: &Path, casc: CascListing, hide_transient: bool) ->
         prune_empty_folders(&mut rows);
     }
     if game.uses_usermaps() {
-        push_usermaps(root, &mut rows);
+        push_usermaps(game, root, &mut rows);
     }
     if game == Game::Iw8 {
         push_mod_maps(root, &mut rows);
@@ -224,7 +226,7 @@ fn push_zone_folder(folder: &Path, depth: u8, rows: &mut Vec<Row>) {
     );
 }
 
-fn push_usermaps(root: &Path, rows: &mut Vec<Row>) {
+fn push_usermaps(game: Game, root: &Path, rows: &mut Vec<Row>) {
     let usermaps = root.join(zone::USERMAP_FOLDER);
     rows.push(Row::new(0, NodeKind::Root, usermaps.clone()));
     for map in disk::sorted_entries(&usermaps) {
@@ -232,7 +234,10 @@ fn push_usermaps(root: &Path, rows: &mut Vec<Row>) {
             continue;
         }
         let files = disk::sorted_entries(&map);
-        rows.push(Row::new(1, NodeKind::Usermap, map));
+        rows.push(Row {
+            loose: game == Game::Iw7,
+            ..Row::new(1, NodeKind::Usermap, map)
+        });
         rows.extend(
             files
                 .into_iter()

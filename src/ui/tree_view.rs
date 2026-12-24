@@ -341,7 +341,9 @@ impl Application {
             return Vec::new();
         }
         full.iter()
-            .filter(|zone| zone.loose && zone.path.starts_with(&row.path))
+            .filter(|zone| {
+                zone.loose && zone.kind == NodeKind::Zone && zone.path.starts_with(&row.path)
+            })
             .map(Row::argument)
             .collect()
     }

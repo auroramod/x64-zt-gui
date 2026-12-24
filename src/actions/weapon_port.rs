@@ -174,16 +174,18 @@ pub fn port_weapon(
     let mut steps = vec![
         environment.run(
             format!("Read {}", weapon.name),
-            read.arguments(Command::DumpWeapon {
-                weapon: &weapon.name,
+            read.arguments(Command::DumpAsset {
+                kind: "weapon",
+                name: &weapon.name,
                 zone: DEFINITION_ZONE,
             }),
             &native_work,
         ),
         environment.run(
             format!("Convert {}", weapon.name),
-            convert.arguments(Command::DumpWeapon {
-                weapon: &weapon.name,
+            convert.arguments(Command::DumpAsset {
+                kind: "weapon",
+                name: &weapon.name,
                 zone: &view_zone,
             }),
             &port.work,
