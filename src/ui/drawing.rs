@@ -32,7 +32,7 @@ impl Application {
         if actions::client::for_game(self.tab).is_some() {
             h += s + b + s + b + s + c.px(theme::FIELD_HEIGHT) + s + check;
             h += check + s;
-            if self.tab.uses_usermaps() {
+            if self.tab.uses_usermaps() && !self.tab.builds_only_into_usermaps() {
                 h += check + s;
             }
         }
@@ -564,7 +564,7 @@ impl Application {
             self.regions.main.push((build, Control::BuildZone));
             y += b;
         }
-        if self.tab.uses_usermaps() {
+        if self.tab.uses_usermaps() && !self.tab.builds_only_into_usermaps() {
             y += s;
             let usermaps = self.settings.move_to_usermaps;
             self.check(

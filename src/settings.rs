@@ -285,8 +285,20 @@ fn has_oodle(folder: &Path) -> bool {
 
 fn game_root(game: Game, path: String) -> String {
     let root = Path::new(path.trim());
-    if !game.info().stores_zones_in_casc || !root.is_dir() || has_oodle(root) {
+    if !game.info().stores_zones_in_casc || !root.is_dir() {
         return path;
+    }
+    let outermost = root
+        .ancestors()
+        .skip_while(|folder| !has_oodle(folder))
+        .take_while(|folder| has_oodle(folder))
+        .last();
+    if let Some(folder) = outermost {
+        return if folder == root {
+            path
+        } else {
+            crate::platform::path_text(folder)
+        };
     }
     let Ok(entries) = std::fs::read_dir(root) else {
         return path;

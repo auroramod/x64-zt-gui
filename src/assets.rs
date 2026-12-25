@@ -38,7 +38,15 @@ pub fn listing_url(game: Game) -> Option<&'static str> {
         Game::H2 => {
             "https://docs.auroramod.dev/assets/files/h2_asset_listing-fb616758e7826b401553289252bcc228.zip"
         }
-        Game::Iw3 | Game::Iw4 | Game::Iw5 | Game::Iw9 | Game::Jup | Game::T7 | Game::T9 => {
+        Game::Iw3
+        | Game::Iw4
+        | Game::Iw5
+        | Game::Iw9
+        | Game::Jup
+        | Game::T7
+        | Game::T9
+        | Game::T10
+        | Game::Sat => {
             return None;
         }
     })

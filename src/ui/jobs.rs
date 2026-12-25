@@ -162,7 +162,8 @@ impl Application {
             }
             _ => return self.prompt(Purpose::Export),
         };
-        let convert = if self.settings.auto_convert && self.target != self.tab {
+        let converts = self.settings.auto_convert && self.target != self.tab;
+        let convert = if converts || self.tab.requires_relay(self.target) {
             actions::auto_convert
         } else {
             actions::export

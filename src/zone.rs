@@ -120,20 +120,32 @@ pub fn export_of(root: &Path, zone: &str) -> PathBuf {
 
 pub fn has_map_entities(root: &Path, zone: &str) -> bool {
     let export = export_of(root, zone);
-    [
-        "maps",
-        "maps/mp",
-        "maps/cp",
-        "map_ents/maps",
-        "map_ents/maps/mp",
-    ]
-    .iter()
-    .any(|folder| {
-        ["ents", "mapents"].iter().any(|extension| {
-            export
-                .join(folder)
-                .join(format!("{zone}.d3dbsp.{extension}"))
-                .exists()
+    has_hashed_map_entities(&export)
+        || [
+            "maps",
+            "maps/mp",
+            "maps/cp",
+            "map_ents/maps",
+            "map_ents/maps/mp",
+        ]
+        .iter()
+        .any(|folder| {
+            ["ents", "mapents"].iter().any(|extension| {
+                export
+                    .join(folder)
+                    .join(format!("{zone}.d3dbsp.{extension}"))
+                    .exists()
+            })
+        })
+}
+
+fn has_hashed_map_entities(export: &Path) -> bool {
+    std::fs::read_dir(export.join("mapents")).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "mapentsb")
         })
     })
 }

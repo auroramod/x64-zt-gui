@@ -10,6 +10,8 @@ pub enum Game {
     Jup,
     T7,
     T9,
+    T10,
+    Sat,
     S1,
     S2,
     S4,
@@ -30,7 +32,7 @@ pub struct GameInfo {
 }
 
 impl Game {
-    pub const ALL: [Game; 15] = [
+    pub const ALL: [Game; 17] = [
         Game::Iw3,
         Game::Iw4,
         Game::Iw5,
@@ -44,6 +46,8 @@ impl Game {
         Game::S4,
         Game::T7,
         Game::T9,
+        Game::T10,
+        Game::Sat,
         Game::H1,
         Game::H2,
     ];
@@ -134,7 +138,7 @@ impl Game {
                 steam_folder: None,
                 builds_zones: true,
                 dumps_maps: false,
-                converts_to: &[],
+                converts_to: &[Game::T10, Game::Sat],
                 stores_zones_in_casc: true,
                 available: true,
             },
@@ -157,6 +161,28 @@ impl Game {
                 builds_zones: true,
                 dumps_maps: false,
                 converts_to: &[Game::Iw8],
+                stores_zones_in_casc: true,
+                available: true,
+            },
+            Game::T10 => &GameInfo {
+                name: "t10",
+                label: "T10",
+                title: "Call of Duty - Black Ops 6 (T10)",
+                steam_folder: None,
+                builds_zones: true,
+                dumps_maps: false,
+                converts_to: &[Game::Sat],
+                stores_zones_in_casc: true,
+                available: true,
+            },
+            Game::Sat => &GameInfo {
+                name: "sat",
+                label: "SAT",
+                title: "Call of Duty - Black Ops 7 (SAT)",
+                steam_folder: None,
+                builds_zones: true,
+                dumps_maps: false,
+                converts_to: &[],
                 stores_zones_in_casc: true,
                 available: true,
             },
@@ -247,8 +273,13 @@ impl Game {
     pub fn relay(self, target: Game) -> Option<Game> {
         match (self, target) {
             (Game::S1, Game::S2) => Some(Game::H1),
+            (Game::Jup, Game::Sat) => Some(Game::T10),
             _ => None,
         }
+    }
+
+    pub fn requires_relay(self, target: Game) -> bool {
+        matches!((self, target), (Game::Jup, Game::Sat))
     }
 
     pub fn has_item_zone_folders(self) -> bool {
@@ -260,7 +291,11 @@ impl Game {
     }
 
     pub fn uses_usermaps(self) -> bool {
-        matches!(self, Game::H1 | Game::S2 | Game::Iw7)
+        matches!(self, Game::H1 | Game::S2 | Game::Iw7) || self.builds_only_into_usermaps()
+    }
+
+    pub fn builds_only_into_usermaps(self) -> bool {
+        matches!(self, Game::T10 | Game::Sat)
     }
 
     pub fn workshop_app(self) -> Option<&'static str> {

@@ -13,7 +13,7 @@ const LOG_LINE_PREFIX: char = '[';
 const ERROR_PREFIX: &str = "error:";
 const CACHE_FOLDER: &str = "cache";
 const CACHE_EXTENSION: &str = "zones";
-const STAMP_FILES: [&str; 2] = [".build.info", ".product.db"];
+const STAMP_FILES: [&str; 5] = [".build.info", ".product.db", "cod23", "cod24", "cod25"];
 const INDEX_FOLDER: [&str; 2] = ["Data", "data"];
 
 fn cache_file(base: &Path, game: &str) -> PathBuf {

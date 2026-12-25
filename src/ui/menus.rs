@@ -90,7 +90,10 @@ pub struct Menu {
 pub(super) fn target_label(source: Game, target: Game, auto_convert: bool) -> String {
     if source == target {
         format!("Dump only ({})", source.label())
-    } else if let Some(relay) = source.relay(target).filter(|_| auto_convert) {
+    } else if let Some(relay) = source
+        .relay(target)
+        .filter(|_| auto_convert || source.requires_relay(target))
+    {
         format!("Convert to {} (via {})", target.label(), relay.label())
     } else {
         let chain = source.chain(target);

@@ -202,7 +202,11 @@ impl<'a> Invocation<'a> {
         self.push_target_path(arguments);
         let switches = [
             (self.settings.dds, "-dds"),
-            (self.settings.streamed_images, "-dump_streamed_image"),
+            (
+                self.settings.streamed_images
+                    || self.target.is_some_and(|(target, _)| target == Game::Sat),
+                "-dump_streamed_image",
+            ),
             (self.settings.cast_files, "-castdump"),
         ];
         arguments.extend(

@@ -40,10 +40,11 @@ pub(super) fn build_steps(
     let title = format!("Build Zone {zone}");
     let uncompressed = game == Game::Iw8;
     let is_map = zone::has_map_entities(&root, zone);
-    let to_usermaps = game.uses_usermaps()
-        && settings.move_to_usermaps
-        && !keep_in_zone
-        && (is_map || zone::is_load_zone(zone));
+    let to_usermaps = game.builds_only_into_usermaps()
+        || game.uses_usermaps()
+            && settings.move_to_usermaps
+            && !keep_in_zone
+            && (is_map || zone::is_load_zone(zone));
     let placement = match game {
         _ if to_usermaps => Placement::Usermaps,
         Game::Iw8 if is_map => Placement::ModMaps,

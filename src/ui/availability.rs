@@ -55,7 +55,7 @@ impl Application {
                 }
                 if let Some(relay) = game
                     .relay(self.target)
-                    .filter(|_| self.settings.auto_convert)
+                    .filter(|_| self.settings.auto_convert || game.requires_relay(self.target))
                 {
                     self.folder_set(relay)?;
                 }
