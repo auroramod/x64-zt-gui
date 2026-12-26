@@ -6,6 +6,10 @@
 
 x64-zt-gui is a graphical app for [x64-zt](https://github.com/auroramod/x64-zt). It lets you dump, build and convert zones for supported x64-zt Call of Duty titles extremely easily.
 
+<p align="center">
+  <img src="docs/images/main.png" alt="x64-zt-gui window" width="420">
+</p>
+
 ## Download
 
 - [Windows](https://github.com/auroramod/x64-zt-gui/releases/latest/download/x64-zt-gui.exe)
