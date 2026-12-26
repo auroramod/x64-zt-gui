@@ -1,13 +1,12 @@
 mod process;
 
-pub use process::start_detached;
+pub use process::{ProcessTree, start_detached};
 
 use crate::game::Game;
 use crate::log::{Kind, Line, LineSplitter, Parser};
 use crate::platform;
 use crate::storage;
 use crate::zonetool;
-use process::ProcessTree;
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};

@@ -16,6 +16,22 @@ pub enum Switch {
     Animations,
     FolderGamesOnly,
     HideTransient,
+    UpdateZonetool,
+}
+
+impl Switch {
+    fn hint(self) -> Option<&'static str> {
+        match self {
+            Switch::BuildCache => Some("Makes repeat builds faster"),
+            Switch::Dds => Some("Also dumps images as .dds"),
+            Switch::StreamedImages => Some("Also dumps full size images"),
+            Switch::CastFiles => Some("Models for Blender and Maya"),
+            Switch::MoreMemory => Some("For builds that run out of memory"),
+            Switch::HideTransient => Some("Hides small map part zones"),
+            Switch::UpdateZonetool => Some("Checks when the app opens"),
+            Switch::StartMenu | Switch::Animations | Switch::FolderGamesOnly => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -143,6 +159,12 @@ pub enum Control {
     SetupDownload,
     SetupZonetool,
     SetupFolder(Game),
+    NeverInstall,
+    TourBack,
+    TourSpot(u8),
+    StartTour,
+    InstallApp,
+    ZonetoolUpdate,
     PromptField,
     AssetField,
     References,
@@ -190,8 +212,40 @@ impl Control {
                 .get(index as usize)
                 .map(|(_, url)| *url),
             Control::OpenLogs => Some("Open log folder"),
+            Control::Export => Some("Dumps or converts the zone"),
+            Control::GenerateCsv => Some("Needed to build maps"),
+            Control::AutoConvert => Some("Converts and builds in one go"),
+            Control::BuildZone => Some("Makes a zone from the .csv"),
+            Control::MoveToUsermaps => Some("Puts the map in usermaps"),
+            Control::UsermapPreview => Some("Adds loading screen and preview"),
+            Control::RebuildAfterReflections => Some("Builds again so reflections show"),
+            Control::Reflections => Some("Makes shiny surfaces reflect"),
+            Control::RunMap => Some("Starts the map in game"),
+            Control::RunArguments => Some("Extra launch options"),
+            Control::Cheats => Some("Allows cheat commands"),
+            Control::Developer => Some("Shows script errors"),
+            Control::Threads(_) => Some("Fewer is slower"),
+            Control::ImageSize(_) => Some("Shrinks images when converting"),
+            Control::Switch(switch) => switch.hint(),
             _ => None,
         }
+    }
+
+    pub fn explains(self) -> bool {
+        matches!(
+            self,
+            Control::Export
+                | Control::GenerateCsv
+                | Control::AutoConvert
+                | Control::BuildZone
+                | Control::MoveToUsermaps
+                | Control::UsermapPreview
+                | Control::Reflections
+                | Control::RunMap
+                | Control::RunArguments
+                | Control::Cheats
+                | Control::Developer
+        )
     }
 
     pub fn focusable(self) -> bool {

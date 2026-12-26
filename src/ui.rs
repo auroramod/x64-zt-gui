@@ -21,6 +21,7 @@ mod setup_card;
 pub mod text_edit;
 pub mod theme;
 mod tree_view;
+mod welcome;
 pub mod widgets;
 mod window;
 
@@ -95,6 +96,11 @@ pub enum Card {
     },
     Transient(Arc<TransientPlan>),
     Setup,
+    Install,
+    Tour {
+        stop: usize,
+        from: Game,
+    },
     Assets(Box<AssetCard>),
     Editor(Box<editor::FileEditor>),
 }
@@ -119,7 +125,8 @@ pub enum AppEvent {
     Picked(Pick, Option<PathBuf>),
     Cache(Game, Vec<CacheItem>),
     Transient(Game, Result<Arc<TransientPlan>, String>),
-    Zonetool(Result<PathBuf, String>),
+    Zonetool(Result<crate::release::Update, String>),
+    Installed(Result<PathBuf, String>),
     Assets {
         generation: u64,
         found: crate::assets::Found,
@@ -284,8 +291,11 @@ struct Motion {
 
 #[derive(Default)]
 struct Downloads {
-    zonetool: bool,
+    zonetool: Option<Arc<crate::release::Progress>>,
     zonetool_fault: Option<String>,
+    up_to_date: bool,
+    installing: bool,
+    install_fault: Option<String>,
     listing: Option<Game>,
 }
 
@@ -312,8 +322,9 @@ pub struct Application {
     settings: Settings,
     writer: Option<Writer>,
     folder: PathBuf,
-    first_run: bool,
+    begun: bool,
     exe: Option<PathBuf>,
+    build: Option<crate::release::Build>,
     tab: Game,
     target: Game,
     log: LogStore,
@@ -345,7 +356,8 @@ impl Application {
         let folder = crate::storage::folder();
         let loaded = crate::storage::load_settings(&folder);
         let first_run = loaded.is_none();
-        let settings = loaded.unwrap_or_default();
+        let mut settings = loaded.unwrap_or_default();
+        settings.welcomed.get_or_insert(!first_run);
         let writer = Some(Writer::start(folder.clone()));
         let log = load_history(&folder);
         let tab = Game::from_name(&settings.last_tab)
@@ -358,8 +370,9 @@ impl Application {
             settings,
             writer,
             folder,
-            first_run,
+            begun: false,
             exe: None,
+            build: None,
             tab,
             target: tab,
             log,
@@ -457,17 +470,9 @@ impl Application {
         };
         application.motion.reveal_tab = Some(application.tab);
         application.apply_appearance(application.settings.appearance());
-        application.exe = crate::zonetool::locate(&application.settings);
-        let missing_steam_game = Game::available().any(|game| {
-            game.info().steam_folder.is_some() && application.settings.path(game).is_empty()
-        });
-        if application.first_run || missing_steam_game {
-            application.discover();
-        }
+        application.locate_zonetool();
         application.refresh_tree(application.tab);
-        if application.first_run || application.exe.is_none() {
-            application.open_card(Card::Setup);
-        }
+        application.start_up();
         application
     }
 

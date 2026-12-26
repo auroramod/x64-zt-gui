@@ -22,7 +22,8 @@ pub struct SettingsCard {
 
 const LINK_BUTTON_WIDTH: f32 = 72.0;
 
-const SWITCHES: [(Switch, &str); 6] = [
+const SWITCHES: [(Switch, &str); 7] = [
+    (Switch::UpdateZonetool, "Automatic updates"),
     (Switch::BuildCache, "Build cache"),
     (Switch::Dds, "DDS images"),
     (Switch::StreamedImages, "Streamed images"),
@@ -142,6 +143,7 @@ impl SettingsCard {
             Switch::Animations => d.animations,
             Switch::FolderGamesOnly => d.folder_games_only,
             Switch::HideTransient => d.hide_transient_zones,
+            Switch::UpdateZonetool => d.update_zonetool,
         }
     }
 
@@ -157,6 +159,7 @@ impl SettingsCard {
             Switch::Animations => d.animations = !d.animations,
             Switch::FolderGamesOnly => d.folder_games_only = !d.folder_games_only,
             Switch::HideTransient => d.hide_transient_zones = !d.hide_transient_zones,
+            Switch::UpdateZonetool => d.update_zonetool = !d.update_zonetool,
         }
         self.switch_on(switch)
     }
@@ -240,8 +243,12 @@ fn appearance_rows(draft: &Settings) -> usize {
     APPEARANCE_ROWS + if shown { BACKDROP_ROWS } else { 0 }
 }
 
+fn offers_install() -> bool {
+    crate::install::IS_SUPPORTED && !crate::install::is_running_installed()
+}
+
 fn about_rows() -> usize {
-    LINK_ROWS.len() + 1 + crate::shortcut::IS_SUPPORTED as usize
+    LINK_ROWS.len() + 2 + offers_install() as usize + crate::shortcut::IS_SUPPORTED as usize
 }
 
 impl Application {
@@ -256,7 +263,7 @@ impl Application {
         };
         let bodies = [
             c.px(ROW) * card.paths.len() as f32 + fault(false),
-            c.px(SETTING) * (1 + 2 + SWITCHES.len()) as f32 + fault(true),
+            c.px(SETTING) * (2 + 2 + SWITCHES.len()) as f32 + fault(true),
             c.px(SETTING) * appearance_rows(&card.draft) as f32 + backdrop_tiles_height(c),
             c.px(SETTING) * about_rows() as f32,
         ];
@@ -396,7 +403,11 @@ impl Application {
                     hover: app.hover_amount(control),
                     enabled: true,
                     invalid: bad,
-                    placeholder: "",
+                    placeholder: if control == Control::ZonetoolField {
+                        "Latest build"
+                    } else {
+                        ""
+                    },
                     caret_on: app.caret_on(),
                 },
             );
@@ -599,6 +610,35 @@ impl Application {
                 y += c.px(FAULT);
             }
             y += setting_h;
+            let (status, fault) = self.zonetool_status();
+            let color = if fault {
+                theme::error()
+            } else {
+                theme::ink_secondary()
+            };
+            titled(c, y, "", true, false);
+            let button =
+                self.about_button(c, content, y, "Check for updates", Control::ZonetoolUpdate);
+            let status_w = button.x - c.px(theme::SPACING) * 2.0 - content.x;
+            let fitted = c
+                .text
+                .fit(
+                    &status,
+                    c.text_size(theme::TEXT_SIZE),
+                    Weight::Regular,
+                    status_w,
+                )
+                .into_owned();
+            c.label(
+                &fitted,
+                Area::new(content.x, y, status_w, setting_h),
+                theme::TEXT_SIZE,
+                Weight::Regular,
+                color,
+                Align::Left,
+            );
+            self.draw_progress(c, content.x, y + setting_h - c.px(1.0), content.w);
+            y += setting_h;
             titled(c, y, "Threads", true, false);
             self.choice(
                 c,
@@ -743,24 +783,16 @@ impl Application {
             }
             y += setting_h;
         }
+        titled(c, y, "Tutorial", true, false);
+        self.about_button(c, content, y, "Start", Control::StartTour);
+        y += setting_h;
+        if offers_install() {
+            titled(c, y, "Install as app", true, false);
+            self.about_button(c, content, y, "Install", Control::InstallApp);
+            y += setting_h;
+        }
         titled(c, y, "Logs", true, false);
-        let w = widgets::button_width(c, "Open").max(c.px(LINK_BUTTON_WIDTH));
-        let button = Area::new(
-            content.right() - w,
-            y + ((setting_h - height) / 2.0).round(),
-            w,
-            height,
-        );
-        widgets::button(
-            c,
-            button,
-            "Open",
-            Look {
-                focused: self.ring(Control::OpenLogs),
-                ..Look::new(self.hover_amount(Control::OpenLogs), true)
-            },
-        );
-        self.regions.overlay.push((button, Control::OpenLogs));
+        self.about_button(c, content, y, "Open", Control::OpenLogs);
         y += setting_h;
         if crate::shortcut::IS_SUPPORTED {
             let control = Control::Switch(Switch::StartMenu);
@@ -779,6 +811,31 @@ impl Application {
             );
             self.regions.overlay.push((row, control));
         }
+    }
+
+    fn about_button(
+        &mut self,
+        c: &mut Canvas,
+        content: Area,
+        y: f32,
+        label: &str,
+        control: Control,
+    ) -> Area {
+        let height = c.px(theme::FIELD_HEIGHT);
+        let w = widgets::button_width(c, label).max(c.px(LINK_BUTTON_WIDTH));
+        let button = Area::new(
+            content.right() - w,
+            y + ((c.px(SETTING) - height) / 2.0).round(),
+            w,
+            height,
+        );
+        let look = Look {
+            focused: self.ring(control),
+            ..Look::new(self.hover_amount(control), self.enabled(control))
+        };
+        widgets::button(c, button, label, look);
+        self.regions.overlay.push((button, control));
+        button
     }
 
     fn slider_row(

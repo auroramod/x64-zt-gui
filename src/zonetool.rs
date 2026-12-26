@@ -1,5 +1,6 @@
 use crate::game::Game;
 use crate::platform;
+use crate::release;
 use crate::settings::{Settings, Threads};
 use std::path::{Path, PathBuf};
 
@@ -8,11 +9,13 @@ pub const NOT_FOUND: &str = "zonetool.exe not found";
 const SOURCE_BUILD_FOLDERS: [&str; 2] = ["build/bin/x64/Release", "build/bin/x64/Debug"];
 const FALLBACK_CORES: usize = 2;
 
-pub fn locate(settings: &Settings) -> Option<PathBuf> {
-    candidates(settings).into_iter().find(|path| path.is_file())
+pub fn locate(settings: &Settings, base: &Path) -> Option<PathBuf> {
+    candidates(settings, base)
+        .into_iter()
+        .find(|path| path.is_file())
 }
 
-fn candidates(settings: &Settings) -> Vec<PathBuf> {
+fn candidates(settings: &Settings, base: &Path) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     let configured = settings.zonetool_path.trim();
     if !configured.is_empty() {
@@ -28,6 +31,7 @@ fn candidates(settings: &Settings) -> Vec<PathBuf> {
             candidates.push(path);
         }
     }
+    candidates.extend(release::executable(base));
     if let Some(folder) = platform::executable_folder() {
         candidates.push(folder.join(EXECUTABLE));
     }

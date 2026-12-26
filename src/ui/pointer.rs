@@ -10,8 +10,6 @@ use crate::tree::NodeKind;
 use std::time::Instant;
 use winit::window::CursorIcon;
 
-const REBUILD_HINT: &str = "Build the zone again afterwards";
-
 impl Application {
     pub(super) fn control_at(&self, point: (f32, f32)) -> Option<Control> {
         let overlay = self
@@ -389,7 +387,13 @@ impl Application {
             Control::CardButton(button) => self.card_button(button),
             Control::EditorButton(button) => self.editor_button(button),
             Control::Scrim => {
-                self.close_card();
+                let guided = matches!(
+                    self.overlay.card,
+                    Some(Card::Install | Card::Setup | Card::Tour { .. })
+                );
+                if !guided {
+                    self.close_card();
+                }
             }
             Control::Section(section) => {
                 let changed = matches!(&self.overlay.card, Some(Card::Settings(card)) if card.section != section);
@@ -401,7 +405,12 @@ impl Application {
                     card.invalid = None;
                 }
             }
-            Control::SetupDownload => self.start_download(),
+            Control::SetupDownload => self.choose_download(),
+            Control::ZonetoolUpdate => self.choose_download(),
+            Control::NeverInstall => self.never_install(),
+            Control::InstallApp => self.show_card(Card::Install),
+            Control::StartTour => self.start_tour(),
+            Control::TourBack => self.step_tour(true),
             Control::Link(index) => {
                 if let Some((_, url)) = settings_card::LINKS.get(index as usize) {
                     crate::platform::open(std::path::Path::new(url));
@@ -606,15 +615,10 @@ impl Application {
             }
             Control::Tab(game) => game.label().to_string(),
             Control::Accent(accent) => accent.label().to_string(),
-            _ => match self.allowed(control) {
-                Err(reason) => reason,
-                Ok(()) if control == Control::Reflections => {
-                    if self.settings.rebuild_after_reflections {
-                        return None;
-                    }
-                    REBUILD_HINT.to_string()
-                }
-                Ok(()) => control.hint()?.to_string(),
+            _ => match (self.allowed(control), control.hint()) {
+                (Err(reason), Some(hint)) if control.explains() => format!("{hint} ({reason})"),
+                (Err(reason), _) => reason,
+                (Ok(()), hint) => hint?.to_string(),
             },
         };
         Some(text)

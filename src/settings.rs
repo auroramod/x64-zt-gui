@@ -95,6 +95,9 @@ impl From<ImageSize> for u8 {
 pub struct Settings {
     pub paths: BTreeMap<String, String>,
     pub zonetool_path: String,
+    pub update_zonetool: bool,
+    pub offer_install: bool,
+    pub welcomed: Option<bool>,
     pub theme: String,
     pub scheme: String,
     pub accent: String,
@@ -139,6 +142,9 @@ impl Default for Settings {
                 .map(|game| (game.name().to_string(), String::new()))
                 .collect(),
             zonetool_path: String::new(),
+            update_zonetool: true,
+            offer_install: true,
+            welcomed: None,
             theme: DARK_THEME.into(),
             scheme: String::new(),
             accent: DEFAULT_ACCENT.into(),

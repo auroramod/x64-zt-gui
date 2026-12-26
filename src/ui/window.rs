@@ -253,7 +253,7 @@ impl Application {
         }
         if self.input.focus.is_some_and(|focused| focused.takes_text())
             || self.tooltip_due()
-            || self.downloads.zonetool
+            || self.shows_download()
             || self.downloads.listing.is_some()
             || self.asset_search.indexing.is_some()
         {
@@ -310,7 +310,7 @@ impl ApplicationHandler<AppEvent> for Application {
         self.request_redraw();
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, event: AppEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
         match event {
             AppEvent::Wake => self.take_inbox(),
             AppEvent::Casc(game, result) => {
@@ -367,26 +367,17 @@ impl ApplicationHandler<AppEvent> for Application {
                 }
                 if changed {
                     self.save();
-                    self.exe = crate::zonetool::locate(&self.settings);
+                    self.locate_zonetool();
                     self.refresh_tree(self.tab);
                     self.request_redraw();
                 }
             }
             AppEvent::Picked(pick, path) => self.picked(pick, path),
-            AppEvent::Zonetool(result) => {
-                self.downloads.zonetool = false;
-                match result {
-                    Ok(path) => {
-                        self.settings.zonetool_path = crate::platform::path_text(&path);
-                        self.save();
-                        self.exe = crate::zonetool::locate(&self.settings);
-                        self.tree.info = self.compute_info();
-                        self.tree.casc.clear();
-                        self.refresh_tree(self.tab);
-                    }
-                    Err(reason) => self.downloads.zonetool_fault = Some(reason),
+            AppEvent::Zonetool(result) => self.updated(result),
+            AppEvent::Installed(result) => {
+                if self.app_installed(result) {
+                    event_loop.exit();
                 }
-                self.request_redraw();
             }
             AppEvent::Assets { generation, found } => self.assets_found(generation, found),
             AppEvent::Indexed(path, result) => self.indexed(path, result),
@@ -519,7 +510,7 @@ impl ApplicationHandler<AppEvent> for Application {
                 wakes.push(at);
             }
         }
-        let waiting = self.downloads.zonetool
+        let waiting = self.shows_download()
             || self.downloads.listing.is_some()
             || self.asset_search.indexing.is_some();
         if waiting {

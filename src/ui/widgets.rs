@@ -1,6 +1,6 @@
 use crate::ui::canvas::{self, Align, TextRenderer, Weight};
 use crate::ui::text_edit::TextEdit;
-use crate::ui::theme::{self, Level};
+use crate::ui::theme::{self, Level, Scheme};
 use std::time::{Duration, Instant};
 use tiny_skia::{Color, Pixmap};
 
@@ -79,6 +79,34 @@ impl Canvas {
 
     pub fn restore(&mut self, snapshot: &Snapshot) {
         self.fade_over(snapshot, 0.0);
+    }
+
+    pub fn restore_rounded(&mut self, snapshot: &Snapshot, radius: f32) {
+        let width = self.pixmap.width() as i32;
+        let (w, h) = (
+            snapshot.pixels.width() as i32,
+            snapshot.pixels.height() as i32,
+        );
+        let past = |at: i32, size: i32| {
+            let middle = at as f32 + 0.5;
+            (radius - middle)
+                .max(middle - (size as f32 - radius))
+                .max(0.0)
+        };
+        let before = snapshot.pixels.data();
+        let data = self.pixmap.data_mut();
+        for line in 0..h {
+            let down = past(line, h);
+            for column in 0..w {
+                let covered = (radius - past(column, w).hypot(down) + 0.5).clamp(0.0, 1.0);
+                let keep = (covered * 256.0) as u32;
+                let from = ((line * w + column) * 4) as usize;
+                let to = (((snapshot.y + line) * width + snapshot.x + column) * 4) as usize;
+                for (new, old) in data[to..to + 4].iter_mut().zip(&before[from..from + 4]) {
+                    *new = ((*old as u32 * keep + *new as u32 * (256 - keep)) >> 8) as u8;
+                }
+            }
+        }
     }
 
     pub fn fade_over(&mut self, snapshot: &Snapshot, opacity: f32) {
@@ -243,8 +271,17 @@ impl Tween {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Primary,
+    Danger,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Look {
+    pub tone: Tone,
     pub hover: f32,
     pub pressed: bool,
     pub enabled: bool,
@@ -262,19 +299,36 @@ impl Look {
 }
 
 fn text_color(look: &Look) -> Color {
-    if look.enabled {
-        theme::ink(1.0)
-    } else {
-        theme::ink_disabled()
+    match look.tone {
+        Tone::Primary => theme::paper(),
+        Tone::Danger => theme::pure_white(),
+        Tone::Plain if look.enabled => theme::ink(1.0),
+        Tone::Plain => theme::ink_disabled(),
     }
 }
 
+const BUTTON_GLOW: f32 = 0.16;
+
 fn button_body(c: &mut Canvas, area: Area, look: &Look) {
     let radius = c.px(theme::RADIUS);
-    let (mut top, mut bottom) = (
-        theme::surface(Level::ButtonTop),
-        theme::surface(Level::ButtonBottom),
-    );
+    let (mut top, mut bottom) = match look.tone {
+        Tone::Plain => (
+            theme::surface(Level::ButtonTop),
+            theme::surface(Level::ButtonBottom),
+        ),
+        Tone::Primary => (theme::primary(), theme::primary()),
+        Tone::Danger => (theme::danger(), theme::danger()),
+    };
+    let glow = match look.tone {
+        Tone::Plain => theme::ink(1.0),
+        Tone::Primary => theme::paper(),
+        Tone::Danger => theme::pure_white(),
+    };
+    if look.enabled {
+        let lit = look.hover.max(look.focused as u8 as f32) * BUTTON_GLOW;
+        top = theme::mix(top, glow, lit);
+        bottom = theme::mix(bottom, glow, lit);
+    }
     if look.pressed && look.enabled {
         std::mem::swap(&mut top, &mut bottom);
     }
@@ -292,46 +346,35 @@ fn button_body(c: &mut Canvas, area: Area, look: &Look) {
         top,
         bottom,
     );
-    let hover = if look.enabled { look.hover } else { 0.0 };
-    let border = theme::mix(
-        theme::surface(Level::Border),
-        theme::accent(),
-        hover.max(if look.focused { 1.0 } else { 0.0 }),
-    );
-    let width = c.px(1.0)
-        + if look.focused || hover > 0.5 {
-            c.px(1.0) * hover.max(look.focused as u8 as f32)
-        } else {
-            0.0
-        };
-    canvas::stroke_rounded_rect(
-        &mut c.pixmap,
-        area.x,
-        area.y,
-        area.w,
-        area.h,
-        radius,
-        width.max(1.0),
-        border,
-    );
+    if look.tone == Tone::Plain && theme::scheme() == Scheme::Plain {
+        let width = c.px(1.0).max(1.0);
+        canvas::stroke_rounded_rect(
+            &mut c.pixmap,
+            area.x,
+            area.y,
+            area.w,
+            area.h,
+            radius,
+            width,
+            theme::surface(Level::Border),
+        );
+    }
 }
 
 pub fn button(c: &mut Canvas, area: Area, label: &str, look: Look) {
     button_body(c, area, &look);
-    let color = if look.pressed && look.enabled {
+    let color = if look.pressed && look.enabled && look.tone == Tone::Plain {
         theme::accent()
     } else {
         text_color(&look)
     };
+    let weight = if look.tone == Tone::Primary {
+        Weight::Bold
+    } else {
+        Weight::Regular
+    };
     let inner = Area::new(area.x + c.px(8.0), area.y, area.w - c.px(16.0), area.h);
-    c.label(
-        label,
-        inner,
-        theme::TEXT_SIZE,
-        Weight::Regular,
-        color,
-        Align::Center,
-    );
+    c.label(label, inner, theme::TEXT_SIZE, weight, color, Align::Center);
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1419,12 +1462,32 @@ pub fn menu(
     areas
 }
 
+pub fn wrapped(c: &Canvas, text: &str, size: f32, width: f32) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split(' ') {
+        let current = &lines[lines.len() - 1];
+        let longer = if current.is_empty() {
+            word.to_string()
+        } else {
+            format!("{current} {word}")
+        };
+        if current.is_empty() || c.measure(&longer, size, Weight::Regular) <= width {
+            *lines.last_mut().unwrap() = longer;
+        } else {
+            lines.push(word.to_string());
+        }
+    }
+    lines
+}
+
 pub fn tooltip(c: &mut Canvas, anchor: Area, text: &str, bounds: Area) -> Area {
     let pad = c.px(8.0);
     let w = (c.measure(text, theme::SMALL_TEXT_SIZE, Weight::Regular) + pad * 2.0)
         .ceil()
         .min(bounds.w - c.px(8.0));
-    let h = c.px(24.0);
+    let lines = wrapped(c, text, theme::SMALL_TEXT_SIZE, w - pad * 2.0 + 1.0);
+    let line_h = c.px(16.0);
+    let h = c.px(8.0) + line_h * lines.len() as f32;
     let mut x = (anchor.x + anchor.w / 2.0 - w / 2.0).round();
     x = x.clamp(bounds.x + c.px(4.0), bounds.right() - w - c.px(4.0));
     let mut y = anchor.bottom() + c.px(6.0);
@@ -1451,16 +1514,23 @@ pub fn tooltip(c: &mut Canvas, anchor: Area, text: &str, bounds: Area) -> Area {
         area.h,
         radius,
         px(c.scale, 1.0).max(1.0),
-        theme::accent_alpha(0.6),
+        theme::ink(0.2),
     );
-    c.label(
-        text,
-        Area::new(area.x + pad, area.y, area.w - pad * 2.0, area.h),
-        theme::SMALL_TEXT_SIZE,
-        Weight::Regular,
-        theme::ink(1.0),
-        Align::Left,
-    );
+    for (index, line) in lines.iter().enumerate() {
+        c.label(
+            line,
+            Area::new(
+                area.x + pad,
+                area.y + c.px(4.0) + line_h * index as f32,
+                area.w - pad * 2.0,
+                line_h,
+            ),
+            theme::SMALL_TEXT_SIZE,
+            Weight::Regular,
+            theme::ink(1.0),
+            Align::Left,
+        );
+    }
     area
 }
 

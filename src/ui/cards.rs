@@ -29,6 +29,31 @@ impl Application {
         if matches!(self.overlay.card, Some(Card::Settings(_))) {
             self.apply_appearance(self.settings.appearance());
         }
+        let install = matches!(self.overlay.card, Some(Card::Install));
+        let tour_from = match self.overlay.card {
+            Some(Card::Tour { from, .. }) => Some(from),
+            _ => None,
+        };
+        if tour_from.is_some() || matches!(self.overlay.card, Some(Card::Setup)) {
+            self.finish_welcome();
+        }
+        if let Some(from) = tour_from {
+            self.switch_tab(from);
+        }
+        if install && !self.begun {
+            return self.leave_install_card();
+        }
+        self.start_closing();
+    }
+
+    fn leave_install_card(&mut self) {
+        self.begin();
+        if matches!(self.overlay.card, Some(Card::Install)) {
+            self.start_closing();
+        }
+    }
+
+    fn start_closing(&mut self) {
         self.overlay.card_closing = true;
         self.overlay.card_fade.toward(0.0, theme::CARD_OUT);
         self.input.focus = None;
@@ -40,11 +65,17 @@ impl Application {
             return;
         };
         if button == CardButton::Cancel {
+            if matches!(card, Card::Setup) {
+                self.leave_empty_tab();
+            }
             return self.close_card();
         }
         match card {
             Card::Settings(_) => self.apply_settings(),
-            Card::Message { .. } | Card::Setup | Card::Editor(_) => self.close_card(),
+            Card::Message { .. } | Card::Editor(_) => self.close_card(),
+            Card::Setup => self.finish_setup(),
+            Card::Install => self.install_app(),
+            Card::Tour { .. } => self.step_tour(false),
             Card::Assets(_) => self.show_asset_zone(),
             Card::Prompt { edit, purpose, .. } => {
                 let zone = edit.text.trim().to_string();
@@ -132,12 +163,14 @@ impl Application {
                 self.tree.loaded.retain(|(g, _)| *g != game);
                 self.reshow();
                 self.refresh_tree(game);
-                self.exe = crate::zonetool::locate(&self.settings);
+                self.locate_zonetool();
             }
             Pick::Zonetool => {
+                self.cancel_update();
+                self.downloads.zonetool_fault = None;
                 self.settings.zonetool_path = text;
                 self.save();
-                self.exe = crate::zonetool::locate(&self.settings);
+                self.locate_zonetool();
             }
             Pick::SettingsFolder(game) => {
                 if let Some(Card::Settings(card)) = self.overlay.card.as_mut() {
@@ -176,7 +209,7 @@ impl Application {
         let old = std::mem::replace(&mut self.settings, draft);
         self.close_card();
         self.save();
-        self.exe = crate::zonetool::locate(&self.settings);
+        self.locate_zonetool();
         let refilter = old.hide_transient_zones != self.settings.hide_transient_zones;
         for game in Game::available() {
             if refilter || old.path(game) != self.settings.path(game) {

@@ -150,7 +150,6 @@ impl Application {
     pub(super) fn tool_entries(&self) -> Vec<MenuEntry> {
         let ready = self.can_run_zonetool();
         let has_folder = self.folder_set(self.tab).is_ok();
-        let ports_weapons = self.tab == Game::Iw7 && self.folder_set(Game::Iw8).is_ok();
         let mut entries = vec![
             tool_entry(ToolAction::FindAsset, MenuItem::new("Find asset")),
             tool_entry(
@@ -161,7 +160,7 @@ impl Application {
             ),
             tool_entry(
                 ToolAction::PortWeapon,
-                MenuItem::new("Quick port weapon").enabled(ready && ports_weapons),
+                MenuItem::new("Quick port weapon").enabled(false),
             ),
             tool_entry(
                 ToolAction::Transient,

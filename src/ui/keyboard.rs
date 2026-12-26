@@ -150,6 +150,16 @@ impl Application {
         if let Key::Named(NamedKey::Tab) = event.logical_key {
             return self.move_focus(shift);
         }
+        if matches!(self.overlay.card, Some(Card::Tour { .. })) && !self.overlay.card_closing {
+            match &event.logical_key {
+                Key::Named(NamedKey::ArrowRight) => return self.step_tour(false),
+                Key::Named(NamedKey::ArrowLeft) => return self.step_tour(true),
+                Key::Named(NamedKey::Enter) if self.input.focus.is_none() => {
+                    return self.step_tour(false);
+                }
+                _ => {}
+            }
+        }
         if let Key::Named(NamedKey::Escape) = event.logical_key {
             if event.repeat
                 || self.picking

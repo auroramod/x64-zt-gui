@@ -17,6 +17,7 @@ impl Application {
             pressed: self.input.pressed == Some(control) && self.input.hover == Some(control),
             enabled: self.enabled(control),
             focused: self.ring(control),
+            ..Look::default()
         }
     }
 
@@ -547,7 +548,7 @@ impl Application {
             generate,
         );
         y += check;
-        let auto_convert = self.settings.auto_convert;
+        let auto_convert = self.settings.auto_convert && self.target != self.tab;
         self.check(
             c,
             full(y, check),
@@ -680,21 +681,10 @@ impl Application {
             } else {
                 None
             };
-            canvas::darken(&mut c.pixmap, theme::scrim());
-            self.regions.overlay.push((bounds, Control::Scrim));
-            let mut area = self.card_area(c);
-            area.y += ((1.0 - self.card_opacity()) * c.px(10.0)).round();
-            self.regions.overlay.push((area, Control::CardArea));
-            if matches!(self.overlay.card, Some(Card::Settings(_))) {
-                self.draw_settings_card(c, area);
-            } else if matches!(self.overlay.card, Some(Card::Setup)) {
-                self.draw_setup_card(c, area);
-            } else if matches!(self.overlay.card, Some(Card::Assets(_))) {
-                self.draw_asset_card(c, area);
-            } else if matches!(self.overlay.card, Some(Card::Editor(_))) {
-                self.draw_editor_card(c, area);
+            if matches!(self.overlay.card, Some(Card::Tour { .. })) {
+                self.draw_tour(c);
             } else {
-                self.draw_small_card(c, area);
+                self.draw_card(c, bounds);
             }
             if let Some(snapshot) = snapshot {
                 c.fade_over(&snapshot, self.card_opacity());
@@ -705,6 +695,22 @@ impl Application {
         }
         if let Some((anchor, text)) = self.tooltip() {
             widgets::tooltip(c, anchor, &text, bounds);
+        }
+    }
+
+    fn draw_card(&mut self, c: &mut Canvas, bounds: Area) {
+        canvas::darken(&mut c.pixmap, theme::scrim());
+        self.regions.overlay.push((bounds, Control::Scrim));
+        let mut area = self.card_area(c);
+        area.y += ((1.0 - self.card_opacity()) * c.px(10.0)).round();
+        self.regions.overlay.push((area, Control::CardArea));
+        match self.overlay.card {
+            Some(Card::Settings(_)) => self.draw_settings_card(c, area),
+            Some(Card::Setup) => self.draw_setup_card(c, area),
+            Some(Card::Install) => self.draw_install_card(c, area),
+            Some(Card::Assets(_)) => self.draw_asset_card(c, area),
+            Some(Card::Editor(_)) => self.draw_editor_card(c, area),
+            _ => self.draw_small_card(c, area),
         }
     }
 
@@ -756,6 +762,9 @@ impl Application {
         }
         if matches!(self.overlay.card, Some(Card::Setup)) {
             return self.setup_card_area(c);
+        }
+        if matches!(self.overlay.card, Some(Card::Install)) {
+            return self.install_card_area(c);
         }
         if matches!(self.overlay.card, Some(Card::Assets(_))) {
             return self.asset_card_area(c);

@@ -8,9 +8,16 @@ x64-zt-gui is a graphical app for [x64-zt](https://github.com/auroramod/x64-zt).
 
 ## Download
 
-Get the latest build from the [Releases page](https://github.com/auroramod/x64-zt-gui/releases/tag/latest). Builds are available for Windows, Linux and macOS.
+- [Windows](https://github.com/auroramod/x64-zt-gui/releases/latest/download/x64-zt-gui.exe)
+- [Ubuntu and Debian](https://github.com/auroramod/x64-zt-gui/releases/latest/download/x64-zt-gui-ubuntu-x86_64)
+- [Arch Linux](https://github.com/auroramod/x64-zt-gui/releases/latest/download/x64-zt-gui-arch-x86_64)
+- [macOS (Apple Silicon)](https://github.com/auroramod/x64-zt-gui/releases/latest/download/x64-zt-gui-macos-arm64)
 
-On first launch, make sure to set the path to your game folders and to `zonetool.exe`.
+Open the file. On Linux and macOS, run `chmod +x` on it first.
+
+The first launch can install x64-zt-gui as an app. It then downloads the latest x64-zt develop build, finds your Steam games and shows a short tutorial.
+
+x64-zt updates itself at launch. If you select your own `zonetool.exe`, the app uses that file and does not update it.
 
 ## Guides
 

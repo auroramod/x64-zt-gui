@@ -1,13 +1,23 @@
+use crate::job::ProcessTree;
 use crate::platform::{self, WithoutConsoleWindow};
-use crate::zonetool;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
-const ZONETOOL_RELEASE: &str =
-    "https://github.com/auroramod/x64-zt/releases/latest/download/Release.zonetool.zip";
-const ZONETOOL_FOLDER: &str = "zonetool";
 const PARTIAL_ARCHIVE: &str = "download.zip.part";
-const DEEPEST_EXECUTABLE: u8 = 3;
+const WATCH_INTERVAL: Duration = Duration::from_millis(100);
+const CANCELLED: &str = "Download cancelled";
+const PATIENCE_ARGUMENTS: [&str; 8] = [
+    "--connect-timeout",
+    "15",
+    "--speed-limit",
+    "1000",
+    "--speed-time",
+    "30",
+    "--retry",
+    "2",
+];
+const SYMBOL_FILES: &str = "*.pdb";
 const CURL_ARGUMENTS: [&str; 5] = [
     "--location",
     "--fail",
@@ -15,17 +25,6 @@ const CURL_ARGUMENTS: [&str; 5] = [
     "--show-error",
     "--output",
 ];
-
-pub fn zonetool(base: &Path) -> Result<PathBuf, String> {
-    let folder = base.join(ZONETOOL_FOLDER);
-    archive(ZONETOOL_RELEASE, &folder)?;
-    find_executable(&folder, DEEPEST_EXECUTABLE)
-        .ok_or_else(|| format!("{} is not in the download", zonetool::EXECUTABLE))
-}
-
-pub fn zonetool_bytes(base: &Path) -> Option<u64> {
-    downloaded_bytes(&base.join(ZONETOOL_FOLDER))
-}
 
 pub fn archive(url: &str, folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("Could not create folder: {error}"))?;
@@ -37,13 +36,44 @@ pub fn archive(url: &str, folder: &Path) -> Result<(), String> {
             .arg(url),
         "Download failed",
     );
-    let unpacked = fetch.and_then(|()| unpack(&partial, folder));
+    let unpacked = fetch.and_then(|()| unpack(&partial, folder, &[]));
     let _ = std::fs::remove_file(&partial);
     unpacked
 }
 
+pub fn file(url: &str, to: &Path, watch: impl Fn(u64) -> bool) -> Result<(), String> {
+    let failure = |error: std::io::Error| format!("Download failed: {error}");
+    let mut child = Command::new(system_tool("curl"))
+        .args(PATIENCE_ARGUMENTS)
+        .args(CURL_ARGUMENTS)
+        .arg(to)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .without_console_window()
+        .spawn()
+        .map_err(failure)?;
+    let _tree = ProcessTree::adopt(&child);
+    while child.try_wait().map_err(failure)?.is_none() {
+        if !watch(std::fs::metadata(to).map_or(0, |partial| partial.len())) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(CANCELLED.into());
+        }
+        std::thread::sleep(WATCH_INTERVAL);
+    }
+    let output = child.wait_with_output().map_err(failure)?;
+    check(&output, "Download failed")
+}
+
+pub fn unpack_program(archive: &Path, folder: &Path) -> Result<(), String> {
+    unpack(archive, folder, &[SYMBOL_FILES])
+}
+
 pub fn text(url: &str) -> Result<String, String> {
     let output = Command::new(system_tool("curl"))
+        .args(PATIENCE_ARGUMENTS)
         .args(&CURL_ARGUMENTS[..4])
         .arg(url)
         .stdin(Stdio::null())
@@ -63,14 +93,20 @@ pub fn downloaded_bytes(folder: &Path) -> Option<u64> {
     Some(partial.len())
 }
 
-fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
+fn unpack(archive: &Path, folder: &Path, skipped: &[&str]) -> Result<(), String> {
     let mut command = if cfg!(windows) {
         let mut tar = Command::new(system_tool("tar"));
+        for pattern in skipped {
+            tar.arg("--exclude").arg(pattern);
+        }
         tar.arg("-xf").arg(archive).arg("-C").arg(folder);
         tar
     } else {
         let mut unzip = Command::new("unzip");
         unzip.arg("-o").arg(archive).arg("-d").arg(folder);
+        for pattern in skipped {
+            unzip.arg("-x").arg(pattern);
+        }
         unzip
     };
     run(&mut command, "Unpack failed")
@@ -96,6 +132,10 @@ fn run(command: &mut Command, failure: &str) -> Result<(), String> {
         .without_console_window()
         .output()
         .map_err(|error| format!("{failure}: {error}"))?;
+    check(&output, failure)
+}
+
+fn check(output: &Output, failure: &str) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
@@ -105,18 +145,4 @@ fn run(command: &mut Command, failure: &str) -> Result<(), String> {
         Some(reason) => format!("{failure}: {reason}"),
         None => failure.to_string(),
     })
-}
-
-fn find_executable(folder: &Path, deeper_levels: u8) -> Option<PathBuf> {
-    let direct = folder.join(zonetool::EXECUTABLE);
-    if direct.is_file() {
-        return Some(direct);
-    }
-    let deeper_levels = deeper_levels.checked_sub(1)?;
-    std::fs::read_dir(folder)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-        .find_map(|path| find_executable(&path, deeper_levels))
 }

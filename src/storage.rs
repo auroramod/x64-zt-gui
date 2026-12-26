@@ -1,3 +1,4 @@
+use crate::install;
 use crate::platform;
 use crate::settings::Settings;
 use std::path::{Path, PathBuf};
@@ -9,12 +10,41 @@ const SETTINGS_FILE: &str = "settings.json";
 const HISTORY_FILE: &str = "history.log";
 const LOG_FOLDER: &str = "logs";
 const WRITE_PROBE: &str = ".x64-zt-gui-write-test";
+const MANAGED_FOLDER: &str = "x64-zt";
 const WRITER_THREAD: &str = "settings";
 
 pub fn folder() -> PathBuf {
+    if install::is_running_installed() {
+        if let Some(folder) = install::data_folder() {
+            return folder;
+        }
+    }
     platform::executable_folder()
         .filter(|folder| is_writable(folder))
-        .unwrap_or_else(|| platform::config_folder().join(APPLICATION_FOLDER))
+        .unwrap_or_else(config_folder)
+}
+
+pub fn config_folder() -> PathBuf {
+    platform::config_folder().join(APPLICATION_FOLDER)
+}
+
+pub fn hand_over(settings: &Settings, from: &Path, to: &Path) {
+    let _ = std::fs::create_dir_all(to);
+    if to.join(SETTINGS_FILE).exists() {
+        return;
+    }
+    if let Ok(text) = serde_json::to_string_pretty(settings) {
+        write_atomically(to, SETTINGS_FILE, &text);
+    }
+    let _ = std::fs::copy(from.join(HISTORY_FILE), to.join(HISTORY_FILE));
+    let _ = std::fs::rename(from.join(MANAGED_FOLDER), to.join(MANAGED_FOLDER));
+}
+
+pub fn remove_data(folder: &Path) {
+    let _ = std::fs::remove_file(folder.join(SETTINGS_FILE));
+    let _ = std::fs::remove_file(folder.join(HISTORY_FILE));
+    let _ = std::fs::remove_dir_all(folder.join(LOG_FOLDER));
+    let _ = std::fs::remove_dir_all(folder.join(MANAGED_FOLDER));
 }
 
 pub fn log_folder(folder: &Path) -> PathBuf {

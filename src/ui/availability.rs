@@ -28,7 +28,7 @@ impl Application {
             if self.exe.is_some() {
                 Ok(())
             } else {
-                Err(crate::zonetool::NOT_FOUND.to_string())
+                Err(self.zonetool_missing().to_string())
             }
         };
         let kind = self.tree.info.kind;
@@ -61,7 +61,22 @@ impl Application {
                 }
                 Ok(())
             }
-            Control::SetupDownload if self.downloads.zonetool => Err("Downloading".into()),
+            Control::SetupDownload if self.downloads.zonetool.is_some() => {
+                Err("Downloading".into())
+            }
+            Control::ZonetoolUpdate => match &self.overlay.card {
+                _ if self.downloads.zonetool.is_some() => Err("Downloading".into()),
+                Some(Card::Settings(card)) if !card.zonetool.text.trim().is_empty() => {
+                    Err("Clear the zonetool path first".into())
+                }
+                _ => Ok(()),
+            },
+            Control::CardButton(_) | Control::NeverInstall
+                if self.downloads.installing
+                    && matches!(self.overlay.card, Some(Card::Install)) =>
+            {
+                Err("Installing".into())
+            }
             Control::Slider(slider) => match &self.overlay.card {
                 Some(Card::Settings(card))
                     if !card.draft.animations
@@ -82,6 +97,9 @@ impl Application {
                 self.folder_set(game)?;
                 if kind == Some(NodeKind::Source) {
                     return Err("Select a zone, not a CSV".into());
+                }
+                if control == Control::AutoConvert && self.target == game {
+                    return Err("Pick a game to convert to".into());
                 }
                 Ok(())
             }
@@ -154,6 +172,14 @@ impl Application {
                 Ok(())
             }
             _ => Ok(()),
+        }
+    }
+
+    pub(super) fn zonetool_missing(&self) -> &'static str {
+        if self.downloads.zonetool.is_some() {
+            "Downloading x64-zt"
+        } else {
+            crate::zonetool::NOT_FOUND
         }
     }
 

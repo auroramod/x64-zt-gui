@@ -505,6 +505,21 @@ pub fn code_number() -> Color {
     }
 }
 
+pub fn primary() -> Color {
+    match scheme() {
+        Scheme::Aurora | Scheme::Black => hex(0xf2f2f2, 1.0),
+        Scheme::Plain => ink(1.0),
+    }
+}
+
+pub fn danger() -> Color {
+    hex(0xc0302f, 1.0)
+}
+
+pub fn pure_white() -> Color {
+    hex(0xffffff, 1.0)
+}
+
 pub fn error() -> Color {
     match scheme() {
         Scheme::Aurora | Scheme::Black => hex(0xff6b6b, 1.0),

@@ -600,7 +600,7 @@ impl Application {
                 pill.h,
                 h / 2.0,
                 widgets::px(c.scale, 1.0).max(1.0),
-                theme::mix(theme::surface(Level::Border), theme::accent(), hover),
+                theme::surface(Level::Border),
             );
             c.label(
                 &label,
@@ -618,7 +618,7 @@ impl Application {
         let middle = area.y + area.h * 0.45;
         if self.exe.is_none() {
             c.label(
-                crate::zonetool::NOT_FOUND,
+                self.zonetool_missing(),
                 Area::new(area.x, middle - c.px(24.0), area.w, c.px(20.0)),
                 theme::TEXT_SIZE,
                 Weight::Regular,

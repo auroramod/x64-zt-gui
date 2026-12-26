@@ -1,22 +1,28 @@
 use super::{Application, CardButton, Control};
 use crate::game::Game;
 use crate::ui::canvas::{self, Align, Weight};
-use crate::ui::theme;
+use crate::ui::theme::{self, Level};
 use crate::ui::widgets::{self, Area, Canvas, Glyph, Look};
 
-const ROW: f32 = 38.0;
+const WIDTH: f32 = 520.0;
+const ZONETOOL_ROW: f32 = 46.0;
+const ROW: f32 = 40.0;
 const ICON: f32 = 26.0;
-const MEGABYTE: u64 = 1024 * 1024;
+const COLUMNS: usize = 2;
+const COLUMN_GAP: f32 = 20.0;
+const LINE: f32 = 17.0;
+const BAR: f32 = 3.0;
 
 impl Application {
     pub(super) fn setup_card_area(&self, c: &Canvas) -> Area {
-        let rows = 1 + Game::available().count();
+        let rows = Game::available().count().div_ceil(COLUMNS);
         let w = c
-            .px(480.0)
+            .px(WIDTH)
             .min(self.window.width as f32 - c.px(theme::CARD_WINDOW_MARGIN));
         let h = (c.px(theme::CARD_HEADER)
+            + c.px(ZONETOOL_ROW)
             + c.px(ROW) * rows as f32
-            + c.px(22.0)
+            + c.px(26.0)
             + c.px(theme::BUTTON_HEIGHT)
             + c.px(theme::CARD_PADDING))
         .min(self.window.height as f32 - c.px(theme::CARD_WINDOW_MARGIN));
@@ -35,45 +41,116 @@ impl Application {
         }
     }
 
-    fn zonetool_status(&self) -> (String, bool) {
-        if self.downloads.zonetool {
-            let done = crate::download::zonetool_bytes(&self.folder);
-            return (
-                done.map_or("Downloading".to_string(), |bytes| {
-                    format!("Downloading {} MB", bytes / MEGABYTE)
-                }),
-                false,
-            );
+    pub(super) fn zonetool_status(&self) -> (String, bool) {
+        if let Some(progress) = &self.downloads.zonetool {
+            let text = match progress.bytes() {
+                None => "Checking".to_string(),
+                Some((done, total)) if done >= total => "Unpacking".to_string(),
+                Some((done, total)) => format!(
+                    "Downloading {} of {}",
+                    crate::disk::size_text(done),
+                    crate::disk::size_text(total)
+                ),
+            };
+            return (text, false);
         }
         if let Some(fault) = &self.downloads.zonetool_fault {
             return (fault.clone(), true);
         }
-        match &self.exe {
-            Some(path) => (crate::platform::path_text(path), false),
-            None => ("Not found".into(), false),
+        match (&self.exe, self.managed_build()) {
+            (_, Some(build)) if self.downloads.up_to_date => {
+                (format!("Up to date, built {}", build.label()), false)
+            }
+            (_, Some(build)) => (format!("Built {}", build.label()), false),
+            (Some(path), None) => (crate::platform::path_text(path), false),
+            (None, None) => ("Not found".into(), false),
         }
     }
 
+    pub(super) fn managed_build(&self) -> Option<&crate::release::Build> {
+        self.build
+            .as_ref()
+            .filter(|_| self.settings.zonetool_path.trim().is_empty())
+    }
+
+    pub(super) fn draw_progress(&self, c: &mut Canvas, x: f32, bottom: f32, w: f32) {
+        let Some((done, total)) = self
+            .downloads
+            .zonetool
+            .as_ref()
+            .and_then(|progress| progress.bytes())
+        else {
+            return;
+        };
+        let h = c.px(BAR);
+        let y = (bottom - h).round();
+        canvas::fill_rounded_rect(
+            &mut c.pixmap,
+            x,
+            y,
+            w,
+            h,
+            h / 2.0,
+            theme::surface(Level::Border),
+        );
+        let filled = (w * (done as f64 / total as f64) as f32).round();
+        if filled >= h {
+            canvas::fill_rounded_rect(&mut c.pixmap, x, y, filled, h, h / 2.0, theme::accent());
+        }
+    }
+
+    fn two_lines(
+        &self,
+        c: &mut Canvas,
+        area: Area,
+        title: &str,
+        detail: &str,
+        color: tiny_skia::Color,
+        detail_color: tiny_skia::Color,
+    ) {
+        let line_h = c.px(LINE);
+        let top = (area.y + (area.h - line_h * 2.0) / 2.0).round();
+        c.label(
+            title,
+            Area::new(area.x, top, area.w, line_h),
+            theme::TEXT_SIZE,
+            Weight::Bold,
+            color,
+            Align::Left,
+        );
+        let size = c.text_size(theme::SMALL_TEXT_SIZE);
+        let fitted = c
+            .text
+            .fit(detail, size, Weight::Regular, area.w)
+            .into_owned();
+        c.label(
+            &fitted,
+            Area::new(area.x, top + line_h, area.w, line_h),
+            theme::SMALL_TEXT_SIZE,
+            Weight::Regular,
+            detail_color,
+            Align::Left,
+        );
+    }
+
     pub(super) fn draw_setup_card(&mut self, c: &mut Canvas, area: Area) {
-        let content = widgets::card(c, area, "Set up");
-        let row_h = c.px(ROW);
+        let content = widgets::card(c, area, "Setup");
         let side = c.px(theme::FIELD_HEIGHT);
         let gap = c.px(theme::SPACING);
         let pick_w = side + c.px(4.0);
-        let pick_x = content.right() - pick_w;
-        let size = c.text_size(theme::TEXT_SIZE);
-        let mut y = content.y;
+        let row_h = c.px(ZONETOOL_ROW);
+        let y = content.y;
 
-        let top = y + ((row_h - side) / 2.0).round();
-        let pick = Area::new(pick_x, top, pick_w, side);
+        let top = y + ((row_h - side) / 2.0).round() - c.px(4.0);
+        let pick = Area::new(content.right() - pick_w, top, pick_w, side);
+        let label = if self.managed_build().is_some() {
+            "Update"
+        } else {
+            "Download"
+        };
         let download_w = widgets::button_width(c, "Download").max(c.px(96.0));
         let download = Area::new(pick.x - gap - download_w, top, download_w, side);
-        widgets::button(
-            c,
-            download,
-            "Download",
-            self.setup_look(Control::SetupDownload),
-        );
+        widgets::button(c, download, label, self.setup_look(Control::SetupDownload));
         widgets::icon_button(
             c,
             pick,
@@ -84,53 +161,51 @@ impl Application {
             .overlay
             .push((download, Control::SetupDownload));
         self.regions.overlay.push((pick, Control::SetupZonetool));
-        let name_w = c.label(
-            "zonetool",
-            Area::new(content.x, y, content.w, row_h),
-            theme::TEXT_SIZE,
-            Weight::Bold,
-            theme::ink(1.0),
-            Align::Left,
-        );
         let (status, fault) = self.zonetool_status();
-        let status_x = content.x + name_w + c.px(12.0);
-        let status_area = Area::new(status_x, y, download.x - gap - status_x, row_h);
-        let fitted = c
-            .text
-            .fit(&status, size, Weight::Regular, status_area.w)
-            .into_owned();
-        c.label(
-            &fitted,
-            status_area,
-            theme::TEXT_SIZE,
-            Weight::Regular,
-            if fault {
-                theme::error()
-            } else {
-                theme::ink_secondary()
-            },
-            Align::Left,
+        let detail_color = if fault {
+            theme::error()
+        } else {
+            theme::ink_secondary()
+        };
+        let text = Area::new(
+            content.x,
+            y - c.px(4.0),
+            download.x - gap * 2.0 - content.x,
+            row_h,
         );
-        y += row_h;
+        self.two_lines(c, text, "x64-zt", &status, theme::ink(1.0), detail_color);
+        self.draw_progress(c, content.x, y + row_h - c.px(2.0), content.w);
 
+        let games = Area::new(content.x, y + row_h + c.px(4.0), content.w, 0.0);
+        self.draw_setup_games(c, games, pick_w, side);
+
+        let next = CardButton::Confirm;
+        if self.welcomed() {
+            let done = [("Done", Control::CardButton(next))];
+            self.card_buttons(c, area, content, &done, None);
+        } else {
+            let skip = ("Skip tutorial", Control::CardButton(CardButton::Cancel));
+            let next = [("Next", Control::CardButton(next))];
+            self.card_buttons(c, area, content, &next, Some(skip));
+        }
+    }
+
+    fn draw_setup_games(&mut self, c: &mut Canvas, area: Area, pick_w: f32, side: f32) {
+        let row_h = c.px(ROW);
         let icon = c.px(ICON).round();
-        let text_x = content.x + icon + c.px(12.0);
-        for game in Game::available() {
-            canvas::fill_rect(
-                &mut c.pixmap,
-                content.x,
-                y.round(),
-                content.w,
-                widgets::px(c.scale, 1.0).max(1.0),
-                theme::ink(0.08),
-            );
+        let gap = c.px(COLUMN_GAP);
+        let column_w = ((area.w - gap * (COLUMNS - 1) as f32) / COLUMNS as f32).floor();
+        let rows = Game::available().count().div_ceil(COLUMNS);
+        for (index, game) in Game::available().enumerate() {
+            let x = area.x + (column_w + gap) * (index / rows) as f32;
+            let y = area.y + row_h * (index % rows) as f32;
             let path = self.settings.path(game).trim().to_string();
             let set = !path.is_empty();
             if let Some(image) = self.tab_icon(game, icon as u32) {
                 canvas::draw_image(
                     &mut c.pixmap,
                     &image,
-                    content.x,
+                    x,
                     (y + (row_h - icon) / 2.0).round(),
                     icon,
                     icon,
@@ -138,50 +213,33 @@ impl Application {
                 );
             }
             let control = Control::SetupFolder(game);
-            let button = Area::new(pick_x, y + ((row_h - side) / 2.0).round(), pick_w, side);
+            let button = Area::new(
+                x + column_w - pick_w,
+                y + ((row_h - side) / 2.0).round(),
+                pick_w,
+                side,
+            );
             widgets::icon_button(c, button, Glyph::Folder, self.setup_look(control));
             self.regions.overlay.push((button, control));
-            let text_area = Area::new(text_x, y, button.x - gap - text_x, row_h);
-            let text = if set {
-                path
+            let text_x = x + icon + c.px(10.0);
+            let detail = if set {
+                crate::platform::file_name(std::path::Path::new(&path))
             } else {
-                game.info().title.to_string()
+                "No folder".to_string()
             };
-            let fitted = c
-                .text
-                .fit(&text, size, Weight::Regular, text_area.w)
-                .into_owned();
-            c.label(
-                &fitted,
-                text_area,
-                theme::TEXT_SIZE,
-                Weight::Regular,
-                if set {
-                    theme::ink(1.0)
-                } else {
-                    theme::ink_secondary()
-                },
-                Align::Left,
+            let color = if set {
+                theme::ink(1.0)
+            } else {
+                theme::ink_secondary()
+            };
+            self.two_lines(
+                c,
+                Area::new(text_x, y, button.x - c.px(8.0) - text_x, row_h),
+                game.label(),
+                &detail,
+                color,
+                theme::ink_secondary(),
             );
-            y += row_h;
         }
-
-        let button_h = c.px(theme::BUTTON_HEIGHT);
-        let done_w = widgets::button_width(c, "Done").max(c.px(theme::CARD_BUTTON_WIDTH));
-        let done = Area::new(
-            content.right() - done_w,
-            area.bottom() - c.px(theme::CARD_PADDING) - button_h,
-            done_w,
-            button_h,
-        );
-        widgets::button(
-            c,
-            done,
-            "Done",
-            self.setup_look(Control::CardButton(CardButton::Confirm)),
-        );
-        self.regions
-            .overlay
-            .push((done, Control::CardButton(CardButton::Confirm)));
     }
 }

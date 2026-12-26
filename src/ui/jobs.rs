@@ -10,16 +10,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 impl Application {
-    pub(super) fn start_download(&mut self) {
-        if self.downloads.zonetool {
-            return;
-        }
-        self.downloads.zonetool = true;
-        self.downloads.zonetool_fault = None;
-        let base = self.folder.clone();
-        self.worker(move || AppEvent::Zonetool(crate::download::zonetool(&base)));
-    }
-
     pub(super) fn discover(&mut self) {
         self.worker(|| AppEvent::Discovered(crate::steam::installed_games()));
     }
