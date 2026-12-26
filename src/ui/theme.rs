@@ -1,4 +1,5 @@
 use super::backdrop::{Colors, Style};
+use super::rainbow;
 use std::cell::Cell;
 use tiny_skia::Color;
 
@@ -133,10 +134,11 @@ pub enum Accent {
     Magenta,
     Red,
     Orange,
+    Rainbow,
 }
 
 impl Accent {
-    pub const ALL: [Accent; 7] = [
+    pub const ALL: [Accent; 8] = [
         Accent::Green,
         Accent::Teal,
         Accent::Blue,
@@ -144,6 +146,7 @@ impl Accent {
         Accent::Magenta,
         Accent::Red,
         Accent::Orange,
+        Accent::Rainbow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -155,6 +158,7 @@ impl Accent {
             Accent::Magenta => "magenta",
             Accent::Red => "red",
             Accent::Orange => "orange",
+            Accent::Rainbow => "rainbow",
         }
     }
 
@@ -167,6 +171,7 @@ impl Accent {
             Accent::Magenta => "Magenta",
             Accent::Red => "Red",
             Accent::Orange => "Orange",
+            Accent::Rainbow => "Rainbow",
         }
     }
 
@@ -190,6 +195,7 @@ impl Accent {
             (Scheme::Aurora | Scheme::Black, Accent::Magenta) => (0xe879f9, 0xc04ad4),
             (Scheme::Aurora | Scheme::Black, Accent::Red) => (0xf87171, 0xd04848),
             (Scheme::Aurora | Scheme::Black, Accent::Orange) => (0xfb923c, 0xd86f1c),
+            (Scheme::Aurora | Scheme::Black, Accent::Rainbow) => (rainbow::KEY, 0xab00ab),
             (Scheme::Plain, Accent::Green) => (0x167a3c, 0x126532),
             (Scheme::Plain, Accent::Teal) => (0x0e7a75, 0x0b6763),
             (Scheme::Plain, Accent::Blue) => (0x1d6ccb, 0x1859ad),
@@ -197,11 +203,21 @@ impl Accent {
             (Scheme::Plain, Accent::Magenta) => (0xa82d9a, 0x8c2480),
             (Scheme::Plain, Accent::Red) => (0xb42323, 0x961c1c),
             (Scheme::Plain, Accent::Orange) => (0xb4520a, 0x964408),
+            (Scheme::Plain, Accent::Rainbow) => (rainbow::KEY, 0xd100d1),
         }
     }
 
     pub fn color(self) -> Color {
         hex(self.shades().0, 1.0)
+    }
+
+    pub fn light(self) -> [f32; 3] {
+        let color = self.color();
+        match self {
+            Accent::Rainbow => rainbow::hue(0.0),
+            _ => [color.red(), color.green(), color.blue()],
+        }
+        .map(|c| c * 255.0)
     }
 }
 
@@ -229,8 +245,12 @@ pub fn set_motion(speed: f32) {
     MOTION.with(|cell| cell.set(speed));
 }
 
+pub fn motion() -> f32 {
+    MOTION.with(|cell| cell.get())
+}
+
 pub fn motion_ms(milliseconds: u64) -> Option<u64> {
-    let speed = MOTION.with(|cell| cell.get());
+    let speed = motion();
     (speed > 0.0).then(|| ((milliseconds as f32 / speed).round() as u64).max(1))
 }
 

@@ -77,8 +77,9 @@ pub fn auto_convert(
 }
 
 fn is_language_zone(name: &str, names: &[String]) -> bool {
-    name.split_once('_')
-        .is_some_and(|(language, map)| language.len() == 2 && names.iter().any(|other| other == map))
+    name.split_once('_').is_some_and(|(language, map)| {
+        language.len() == 2 && names.iter().any(|other| other == map)
+    })
 }
 
 fn plan_build(

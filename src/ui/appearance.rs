@@ -51,7 +51,6 @@ impl Application {
         self.motion.applied = Some(look);
         theme::set_scheme(scheme);
         theme::set_accent(appearance.accent);
-        let accent = appearance.accent.color();
         let tone = match scheme {
             theme::Scheme::Aurora => Tone::Dark,
             theme::Scheme::Black => Tone::Black,
@@ -67,7 +66,7 @@ impl Application {
             },
             brightness: appearance.backdrop_brightness,
             tone,
-            accent: [accent.red(), accent.green(), accent.blue()].map(|c| c * 255.0),
+            accent: appearance.accent.light(),
         });
         theme::set_glass(self.window.backdrop.active());
         self.window.scale = self.window.system_scale * appearance.text_scale;

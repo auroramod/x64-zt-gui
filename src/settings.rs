@@ -267,7 +267,13 @@ impl Settings {
                 0.0
             },
             backdrop: Style::from_name(&self.backdrop),
-            backdrop_colors: Colors::from_name(&self.backdrop_colors),
+            backdrop_colors: match (
+                Accent::from_name(&self.accent),
+                Colors::from_name(&self.backdrop_colors),
+            ) {
+                (Accent::Rainbow, Colors::Accent) => Colors::Rainbow,
+                (_, colors) => colors,
+            },
             backdrop_speed: self
                 .backdrop_speed
                 .clamp(BACKDROP_SPEED_RANGE.0, BACKDROP_SPEED_RANGE.1),

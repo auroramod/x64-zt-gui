@@ -1,4 +1,4 @@
-use crate::ui::theme;
+use crate::ui::{rainbow, theme};
 use ab_glyph::{Font, FontRef, GlyphId, PxScale, ScaleFont};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -7,11 +7,12 @@ use tiny_skia::{
     Pattern, Pixmap, Point, Rect, SpreadMode, Stroke, Transform,
 };
 
-fn solid(color: Color) -> Paint<'static> {
-    let mut paint = Paint::default();
-    paint.set_color(color);
-    paint.anti_alias = true;
-    paint
+fn solid(pixmap: &Pixmap, color: Color) -> Paint<'static> {
+    Paint {
+        shader: rainbow::shader(pixmap, color),
+        anti_alias: true,
+        ..Paint::default()
+    }
 }
 
 pub fn rounded_rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<Path> {
@@ -47,7 +48,7 @@ pub fn fill_rounded_rect(
     if let Some(path) = rounded_rect_path(x, y, w, h, radius) {
         pixmap.fill_path(
             &path,
-            &solid(color),
+            &solid(pixmap, color),
             FillRule::Winding,
             Transform::identity(),
             None,
@@ -66,6 +67,10 @@ pub fn fill_rounded_gradient(
     top: Color,
     bottom: Color,
 ) {
+    if rainbow::keyed(top) {
+        let color = theme::mix(top, bottom, 0.5);
+        return fill_rounded_rect(pixmap, x, y, w, h, radius, color);
+    }
     let stops = vec![GradientStop::new(0.0, top), GradientStop::new(1.0, bottom)];
     let Some(shader) = LinearGradient::new(
         Point::from_xy(x, y),
@@ -110,7 +115,13 @@ pub fn stroke_rounded_rect(
             width,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &solid(color), &stroke, Transform::identity(), None);
+        pixmap.stroke_path(
+            &path,
+            &solid(pixmap, color),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -118,7 +129,7 @@ pub fn fill_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, radius: f32, color: Co
     if let Some(path) = PathBuilder::from_circle(cx, cy, radius) {
         pixmap.fill_path(
             &path,
-            &solid(color),
+            &solid(pixmap, color),
             FillRule::Winding,
             Transform::identity(),
             None,
@@ -128,13 +139,13 @@ pub fn fill_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, radius: f32, color: Co
 
 pub fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Color) {
     if let Some(rect) = Rect::from_xywh(x, y, w, h) {
-        pixmap.fill_rect(rect, &solid(color), Transform::identity(), None);
+        pixmap.fill_rect(rect, &solid(pixmap, color), Transform::identity(), None);
     }
 }
 
 pub fn replace_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Color) {
     if let Some(rect) = Rect::from_xywh(x, y, w, h) {
-        let mut paint = solid(color);
+        let mut paint = solid(pixmap, color);
         paint.blend_mode = tiny_skia::BlendMode::Source;
         paint.anti_alias = false;
         pixmap.fill_rect(rect, &paint, Transform::identity(), None);
@@ -168,7 +179,13 @@ pub fn stroke_polyline(pixmap: &mut Pixmap, points: &[(f32, f32)], width: f32, c
             line_join: tiny_skia::LineJoin::Round,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &solid(color), &stroke, Transform::identity(), None);
+        pixmap.stroke_path(
+            &path,
+            &solid(pixmap, color),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -608,7 +625,6 @@ impl TextRenderer {
         let size_key = (size * 4.0).round() as u16;
         let mut pen = x;
         let mut previous: Option<(usize, GlyphId)> = None;
-        let premultiplied = color.premultiply().to_color_u8();
         let right_edge = self
             .clip
             .map_or(pixmap.width() as f32, |clip| clip.2 as f32);
@@ -662,12 +678,13 @@ impl TextRenderer {
                 self.cache.insert(key, image);
             }
             if let Some(Some(image)) = self.cache.get(&key) {
+                let tinted = rainbow::tint(pixmap, color, pen, baseline);
                 blend_coverage(
                     pixmap,
                     image,
                     whole as i32 + image.left,
                     baseline as i32 + image.top,
-                    premultiplied,
+                    tinted.premultiply().to_color_u8(),
                     self.clip,
                 );
             }

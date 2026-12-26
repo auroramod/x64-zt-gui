@@ -3,7 +3,7 @@ use super::theme::Mode;
 use super::widgets::{Area, Canvas};
 use super::{
     AppEvent, Application, CARET_BLINK, Card, MIN_HEIGHT, MIN_WIDTH, PARTIAL_AFTER, STRIP_FRAME,
-    TOOLTIP_DELAY, theme,
+    TOOLTIP_DELAY, rainbow, theme,
 };
 use crate::tree::NodeKind;
 use std::num::NonZeroU32;
@@ -79,6 +79,11 @@ impl Application {
     pub(super) fn redraw(&mut self) {
         if !self.ensure_canvas() {
             return;
+        }
+        if rainbow::flowing() {
+            rainbow::flow(self.window.backdrop_at.elapsed().as_secs_f32());
+            self.window.backdrop_at = Instant::now();
+            self.dirty.full = true;
         }
         let dirty = std::mem::take(&mut self.dirty);
         if dirty.clean() && self.window.backdrop.active() {
@@ -499,13 +504,18 @@ impl ApplicationHandler<AppEvent> for Application {
             .handle
             .as_ref()
             .is_some_and(|window| window.is_minimized() == Some(true));
-        if self.window.backdrop.active() && !minimized {
-            let at = self.window.backdrop_at + super::BACKDROP_FRAME;
+        if (self.window.backdrop.active() || rainbow::flowing()) && !minimized {
+            let frame = if self.window.backdrop.active() {
+                super::BACKDROP_FRAME
+            } else {
+                super::RAINBOW_FRAME
+            };
+            let at = self.window.backdrop_at + frame;
             if at <= now {
                 if let Some(window) = &self.window.handle {
                     window.request_redraw();
                 }
-                wakes.push(now + super::BACKDROP_FRAME);
+                wakes.push(now + frame);
             } else {
                 wakes.push(at);
             }

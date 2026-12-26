@@ -16,6 +16,7 @@ mod menus;
 mod motion;
 mod numbers;
 mod pointer;
+mod rainbow;
 mod settings_card;
 mod setup_card;
 pub mod text_edit;
@@ -63,6 +64,7 @@ const STRIP_PERIOD: f32 = 1.8;
 const STRIP_FRAME: Duration = Duration::from_millis(33);
 const PICK_ECHO: Duration = Duration::from_millis(400);
 const BACKDROP_FRAME: Duration = Duration::from_millis(33);
+const RAINBOW_FRAME: Duration = Duration::from_millis(66);
 const DEFAULT_FRAME: Duration = Duration::from_millis(8);
 const OFFSCREEN: (f32, f32) = (-1.0, -1.0);
 

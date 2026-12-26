@@ -738,13 +738,11 @@ pub fn swatch(c: &mut Canvas, area: Area, color: Color, selected: f32, look: Loo
             theme::ink(ring),
         );
     }
-    canvas::fill_circle(
-        &mut c.pixmap,
-        area.x + radius,
-        area.y + radius,
-        radius - px(c.scale, 4.0),
-        color,
-    );
+    let Some(mut dot) = Pixmap::new(area.w.ceil() as u32, area.h.ceil() as u32) else {
+        return;
+    };
+    canvas::fill_circle(&mut dot, radius, radius, radius - px(c.scale, 4.0), color);
+    canvas::draw_image(&mut c.pixmap, &dot, area.x, area.y, area.w, area.h, 1.0);
 }
 
 pub fn slider(c: &mut Canvas, area: Area, fraction: f32, look: Look) {

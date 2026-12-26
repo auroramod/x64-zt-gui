@@ -1,3 +1,4 @@
+use super::rainbow;
 use std::time::{Duration, Instant};
 
 const BLOBS: usize = 4;
@@ -100,6 +101,7 @@ pub enum Colors {
     #[default]
     Accent,
     Cycle,
+    Rainbow,
 }
 
 impl Colors {
@@ -109,6 +111,7 @@ impl Colors {
         match self {
             Colors::Accent => "accent",
             Colors::Cycle => "cycle",
+            Colors::Rainbow => "rainbow",
         }
     }
 
@@ -116,6 +119,7 @@ impl Colors {
         match self {
             Colors::Accent => "Accent",
             Colors::Cycle => "Cycle",
+            Colors::Rainbow => "Rainbow",
         }
     }
 
@@ -214,6 +218,14 @@ struct Palette {
 }
 
 impl Palette {
+    fn rainbow() -> Palette {
+        let blobs = [0.0, 0.25, 0.5, 0.75].map(|turn| rainbow::now(turn).map(|c| c * 150.0));
+        Palette {
+            base: blobs[0].map(|c| c * 0.16 + 6.0),
+            blobs,
+        }
+    }
+
     fn from_accent(accent: [f32; 3], shift: f32) -> Palette {
         let accent = rotate_hue(saturate(accent, 1.1), shift);
         let peak = accent.iter().copied().fold(1.0f32, f32::max);
@@ -306,7 +318,10 @@ impl Backdrop {
         }
         let now = Instant::now();
         self.advance(now);
-        if theme.accent != self.theme.accent || theme.tone != self.theme.tone {
+        if theme.accent != self.theme.accent
+            || theme.tone != self.theme.tone
+            || (theme.colors == Colors::Rainbow) != (self.theme.colors == Colors::Rainbow)
+        {
             self.to = Palette::from_accent(theme.accent, 0.0);
             if self.active() {
                 self.from = self.palette_at(now);
@@ -346,6 +361,7 @@ impl Backdrop {
         let palette = self.from.mix(&self.to, t);
         match self.theme.colors {
             Colors::Accent => palette,
+            Colors::Rainbow => self.from.mix(&Palette::rainbow(), t),
             Colors::Cycle => {
                 let shift = self.clock * CYCLE_DEGREES_PER_SECOND;
                 Palette {

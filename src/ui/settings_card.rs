@@ -982,7 +982,6 @@ impl Application {
         tile_h: f32,
     ) -> std::rc::Rc<Vec<Option<tiny_skia::Pixmap>>> {
         let appearance = draft.appearance();
-        let accent = appearance.accent.color();
         let scheme = appearance.mode.scheme(self.window.system_light);
         let tone = match scheme {
             theme::Scheme::Aurora => crate::ui::backdrop::Tone::Dark,
@@ -997,7 +996,7 @@ impl Application {
             speed: 1.0,
             brightness: appearance.backdrop_brightness,
             tone,
-            accent: [accent.red(), accent.green(), accent.blue()].map(|c| c * 255.0),
+            accent: appearance.accent.light(),
         };
         let key = (base, width, height);
         if let Some((cached, previews)) = &self.backdrop_previews {
