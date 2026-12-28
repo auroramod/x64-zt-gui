@@ -1,3 +1,4 @@
+use crate::game::Game;
 use std::path::{Path, PathBuf};
 
 pub const SOURCE_FOLDER: &str = "zone_source";
@@ -20,6 +21,7 @@ pub const LANGUAGE_FOLDERS: [&str; 8] = [
 ];
 
 const LOAD_SUFFIX: &str = "_load";
+const LOAD_PREFIX: &str = "load_";
 const MULTIPLAYER_PREFIX: &str = "mp_";
 const COOPERATIVE_PREFIX: &str = "cp_";
 const TRANSIENT_SUFFIX: &str = "_tr";
@@ -45,12 +47,33 @@ pub fn load_zone(map: &str) -> String {
 }
 
 pub fn is_load_zone(zone: &str) -> bool {
-    zone.ends_with(LOAD_SUFFIX)
+    zone.ends_with(LOAD_SUFFIX) || zone.starts_with(LOAD_PREFIX)
+}
+
+pub fn load_zone_of(game: Game, map: &str) -> String {
+    if game.keeps_map_info_in_load_zone() {
+        format!("{LOAD_PREFIX}{map}")
+    } else {
+        load_zone(map)
+    }
 }
 
 pub fn has_load_zone(root: &Path, zone: &str) -> bool {
+    find_load_zone(root, zone).is_some()
+}
+
+pub fn find_load_zone(root: &Path, zone: &str) -> Option<PathBuf> {
     let load = fastfile(&load_zone(&name_of(Path::new(zone))));
-    Path::new(zone).with_file_name(&load).is_file() || root.join(ZONE_FOLDER).join(&load).is_file()
+    let zones = root.join(ZONE_FOLDER);
+    std::iter::once(Path::new(zone).with_file_name(&load))
+        .filter(|path| path.is_absolute())
+        .chain(std::iter::once(zones.join(&load)))
+        .chain(
+            LANGUAGE_FOLDERS
+                .iter()
+                .map(|language| zones.join(language).join(&load)),
+        )
+        .find(|path| path.is_file())
 }
 
 pub fn is_transient(zone: &str) -> bool {
@@ -66,7 +89,11 @@ pub fn arena(map: &str) -> String {
 }
 
 pub fn usermap_of(root: &Path, zone: &str) -> PathBuf {
-    root.join(USERMAP_FOLDER).join(usermap_name(zone))
+    usermap_folder(root, usermap_name(zone))
+}
+
+pub fn usermap_folder(root: &Path, name: &str) -> PathBuf {
+    root.join(USERMAP_FOLDER).join(name)
 }
 
 pub fn is_multiplayer(zone: &str) -> bool {
@@ -78,7 +105,9 @@ pub fn is_cooperative(zone: &str) -> bool {
 }
 
 pub fn usermap_name(zone: &str) -> &str {
-    zone.strip_suffix(LOAD_SUFFIX).unwrap_or(zone)
+    zone.strip_suffix(LOAD_SUFFIX)
+        .or_else(|| zone.strip_prefix(LOAD_PREFIX))
+        .unwrap_or(zone)
 }
 
 pub fn dump_folder_name(zone: &str) -> &str {
@@ -157,5 +186,5 @@ pub fn is_built(root: &Path, zone: &str) -> bool {
         || LANGUAGE_FOLDERS
             .iter()
             .any(|language| zones.join(language).join(&file).exists())
-        || root.join(USERMAP_FOLDER).join(zone).join(&file).exists()
+        || usermap_of(root, zone).join(&file).exists()
 }

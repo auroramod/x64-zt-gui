@@ -3,6 +3,7 @@ mod cache;
 pub mod client;
 mod convert;
 mod export;
+mod load_zone;
 mod preview;
 mod tools;
 mod transient;

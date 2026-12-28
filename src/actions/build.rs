@@ -1,4 +1,4 @@
-use super::{Environment, game_folder, usermap};
+use super::{Environment, game_folder, load_zone, usermap};
 use crate::disk;
 use crate::game::Game;
 use crate::job::{Context, Job, Step};
@@ -37,6 +37,15 @@ pub(super) fn build_steps(
     keep_in_zone: bool,
 ) -> Result<Vec<Step>, String> {
     let root = game_folder(settings, game)?;
+    if game.keeps_map_info_in_load_zone() && zone::is_load_zone(zone) {
+        return Ok(load_zone::map_info_steps(
+            settings,
+            environment,
+            game,
+            &root,
+            zone,
+        ));
+    }
     let title = format!("Build Zone {zone}");
     let uncompressed = game == Game::Iw8;
     let is_map = zone::has_map_entities(&root, zone);
@@ -94,6 +103,16 @@ pub(super) fn build_steps(
         context.after.refresh.push(game);
         Ok(())
     }));
+    if is_map && !matches!(game, Game::S2 | Game::Iw8) {
+        steps.push(load_zone::after_map(
+            settings,
+            environment,
+            game,
+            &root,
+            zone,
+            keep_in_zone,
+        ));
+    }
     if placement == Placement::Usermaps && is_map {
         match game {
             Game::S2 if settings.usermap_preview => {
@@ -125,7 +144,7 @@ pub(super) fn ignore_lists(
     })
 }
 
-fn create_empty_sources(
+pub(super) fn create_empty_sources(
     context: &mut Context,
     root: &Path,
     zones: &[String],
@@ -345,6 +364,9 @@ impl Output {
             let fastfile = zone::fastfile(built);
             let source = self.built_in(&fastfile)?.join(&fastfile);
             disk::move_path(&source, &folder.join(&fastfile)).map_err(failed)?;
+        }
+        if load_zone::copy_preview(&self.root, zone, &folder)? {
+            context.log(Kind::Plain, format!("Added the {zone} loading screen"));
         }
         let manifest = folder.join(MOD_MAP_MANIFEST);
         if !manifest.exists() {

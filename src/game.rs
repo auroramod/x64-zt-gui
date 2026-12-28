@@ -295,7 +295,19 @@ impl Game {
     }
 
     pub fn builds_only_into_usermaps(self) -> bool {
-        matches!(self, Game::T10 | Game::Sat)
+        self.keeps_map_info_in_load_zone()
+    }
+
+    pub fn keeps_map_info_in_load_zone(self) -> bool {
+        matches!(self, Game::Iw9 | Game::Jup | Game::T10 | Game::Sat)
+    }
+
+    pub fn load_zone_companions(self) -> &'static [&'static str] {
+        match self {
+            Game::Iw9 | Game::Jup => &["techsets_", "eng_", "ww_"],
+            Game::T10 | Game::Sat => &["techsets_", "eng_", "ens_", "ww_"],
+            _ => &[],
+        }
     }
 
     pub fn workshop_app(self) -> Option<&'static str> {

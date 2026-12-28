@@ -1,4 +1,4 @@
-use super::{Environment, game_folder};
+use super::{Environment, game_folder, load_zone};
 use crate::disk;
 use crate::game::Game;
 use crate::job::{Context, Job, Step};
@@ -86,6 +86,14 @@ pub(super) fn export_steps(
             invocation.arguments(command),
             &target_root,
         ));
+        let load_source = load_zone::source_of(source, target, &source_root, zone);
+        if let Some(load) = &load_source {
+            steps.push(environment.run(
+                format!("Export {name} load zone"),
+                invocation.arguments(Command::DumpZone { zone: load }),
+                &target_root,
+            ));
+        }
         let root = target_root.clone();
         let generates_map_csv = generates_csv && writes_no_build_csv(source, target);
         let generate = Invocation::new(settings, target, &target_root).arguments(Command::Tool {
@@ -98,6 +106,9 @@ pub(super) fn export_steps(
             context.after.refresh.push(target);
             if !generates_csv {
                 return Ok(Vec::new());
+            }
+            if source != target && !zone::is_load_zone(&name) {
+                load_zone::collect(context, &root, target, &name)?;
             }
             if !generates_map_csv || !zone::has_map_entities(&root, &name) {
                 if let Some(csv) = copy_csv(context, &root, &name)?
