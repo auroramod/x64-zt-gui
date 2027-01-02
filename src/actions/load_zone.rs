@@ -101,6 +101,26 @@ pub(super) fn map_info_steps(
         super::build::create_empty_sources(context, &sources, &companions)
     }));
     zones.push(load.to_string());
+    steps.extend(usermap_steps(
+        settings,
+        environment,
+        game,
+        root,
+        zone::usermap_name(load),
+        zones,
+    ));
+    steps
+}
+
+pub(super) fn usermap_steps(
+    settings: &Settings,
+    environment: &Environment,
+    game: Game,
+    root: &Path,
+    map: &str,
+    zones: Vec<String>,
+) -> Vec<Step> {
+    let mut steps = Vec::new();
     let invocation = Invocation::new(settings, game, root);
     for name in &zones {
         let built = zone::usermap_folder(root, name).join(zone::fastfile(name));
@@ -119,16 +139,16 @@ pub(super) fn map_info_steps(
         });
         steps.push(environment.run(format!("Build {name}"), arguments, root));
     }
-    let (root, load) = (root.to_path_buf(), load.to_string());
-    steps.push(Step::native("Place load zone", move |context| {
-        let target = zone::usermap_of(&root, &load);
+    let (root, map) = (root.to_path_buf(), map.to_string());
+    steps.push(Step::native("Place zones", move |context| {
+        let target = zone::usermap_folder(&root, &map);
         for name in &zones {
             place(&zone::usermap_folder(&root, name), &target, name)?;
+            context.log(
+                Kind::Plain,
+                format!("Moved {name} to {}", platform::path_text(&target)),
+            );
         }
-        context.log(
-            Kind::Plain,
-            format!("Moved {load} to {}", platform::path_text(&target)),
-        );
         context.after.refresh.push(game);
         Ok(())
     }));

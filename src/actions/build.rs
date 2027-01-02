@@ -1,4 +1,4 @@
-use super::{Environment, game_folder, load_zone, usermap};
+use super::{Environment, game_folder, load_zone, map_zones, usermap};
 use crate::disk;
 use crate::game::Game;
 use crate::job::{Context, Job, Step};
@@ -115,6 +115,13 @@ pub(super) fn build_steps(
     }
     if placement == Placement::Usermaps && is_map {
         match game {
+            Game::T10 => steps.push(map_zones::after_map(
+                settings,
+                environment,
+                game,
+                &root,
+                zone,
+            )),
             Game::S2 if settings.usermap_preview => {
                 steps.extend(usermap::s2_extras(settings, environment, &root, zone));
             }

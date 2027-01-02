@@ -4,6 +4,7 @@ pub mod client;
 mod convert;
 mod export;
 mod load_zone;
+mod map_zones;
 mod preview;
 mod tools;
 mod transient;

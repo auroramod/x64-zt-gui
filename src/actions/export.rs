@@ -1,4 +1,4 @@
-use super::{Environment, game_folder, load_zone};
+use super::{Environment, game_folder, load_zone, map_zones};
 use crate::disk;
 use crate::game::Game;
 use crate::job::{Context, Job, Step};
@@ -109,6 +109,9 @@ pub(super) fn export_steps(
             }
             if source != target && !zone::is_load_zone(&name) {
                 load_zone::collect(context, &root, target, &name)?;
+                if target == Game::T10 {
+                    map_zones::collect(context, &root, &name)?;
+                }
             }
             if !generates_map_csv || !zone::has_map_entities(&root, &name) {
                 if let Some(csv) = copy_csv(context, &root, &name)?
